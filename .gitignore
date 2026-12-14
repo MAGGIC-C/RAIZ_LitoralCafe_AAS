@@ -1,0 +1,16 @@
+# Secretos
+.secrets/
+.env
+*.env
+*.key
+*.pem
+# Discos, cajas y ISOs
+.vagrant/
+*.box
+*.vdi
+*.iso
+# Estado de OpenTofu/Terraform (puede traer secretos)
+*.tfstate
+*.tfstate.*
+.terraform/
+*.tfvars
