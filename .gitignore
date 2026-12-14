@@ -4,11 +4,7 @@
 *.env
 *.key
 *.pem
-# Discos, cajas y ISOs
-.vagrant/
-*.box
-*.vdi
-*.iso
+*.qcow2
 # Estado de OpenTofu/Terraform (puede traer secretos)
 *.tfstate
 *.tfstate.*
