@@ -5,8 +5,40 @@
 *.key
 *.pem
 *.qcow2
-# Estado de OpenTofu/Terraform (puede traer secretos)
+
+# Estado de OpenTofu / Terraform
 *.tfstate
 *.tfstate.*
 .terraform/
 *.tfvars
+*.tfvars.json
+
+# Ansible Vault descifrado / credenciales
+vault.yml
+!group_vars/all/vault.yml
+*.vault-pass
+vault-password*
+
+# Logs y temporales
+*.log
+*.tmp
+*.bak
+*.swp
+
+# Python / Ansible
+__pycache__/
+*.pyc
+.ansible/
+*.retry
+
+# Editores / SO
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Provider source (no es parte del proyecto)
+provider-src/
+
+# Backups locales
+*.backup
