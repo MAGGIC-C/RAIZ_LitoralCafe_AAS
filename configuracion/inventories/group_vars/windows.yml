@@ -1,0 +1,7 @@
+ansible_user: Administrador
+ansible_password: "{{ vault_windows_admin_password }}"
+ansible_connection: winrm
+ansible_winrm_transport: basic
+ansible_winrm_server_cert_validation: ignore
+ansible_port: 5985
+ansible_winrm_scheme: http

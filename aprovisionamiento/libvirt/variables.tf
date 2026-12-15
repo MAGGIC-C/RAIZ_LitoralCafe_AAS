@@ -15,3 +15,9 @@ variable "pool" {
   type        = string
   default     = "default"
 }
+
+variable "imagen_windows" {
+  description = "Ruta de la ISO de Windows Server 2025"
+  type        = string
+  default     = "/var/lib/libvirt/images/WindowsServer2025.iso"
+}

@@ -1,0 +1,23 @@
+---
+- name: Configurar Active Directory en BEN-COR
+  hosts: windows
+  gather_facts: true
+
+  tasks:
+    - name: Instalar rol AD DS y herramientas de administración
+      ansible.windows.win_feature:
+        name: AD-Domain-Services
+        include_management_tools: true
+        state: present
+
+    - name: Promover el dominio ad.litoralcafe.mx
+      microsoft.ad.domain:
+        dns_domain_name: ad.litoralcafe.mx
+        domain_netbios_name: LITORAL
+        safe_mode_password: "{{ vault_ad_safe_mode_password }}"
+      register: domain_result
+
+    - name: Reiniciar si la promoción lo requiere
+      ansible.windows.win_reboot:
+        reboot_timeout: 600
+      when: domain_result.reboot_required
