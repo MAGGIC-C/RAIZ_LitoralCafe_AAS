@@ -1,9 +1,17 @@
 ---
 - name: Configurar Active Directory en BEN-COR
   hosts: windows
-  gather_facts: true
+  gather_facts: false
 
   tasks:
+    - name: Esperar a que Windows acepte conexión WinRM
+      ansible.builtin.wait_for_connection:
+        delay: 10
+        timeout: 600
+
+    - name: Recopilar datos del sistema
+      ansible.builtin.setup:
+
     - name: Instalar rol AD DS y herramientas de administración
       ansible.windows.win_feature:
         name: AD-Domain-Services

@@ -31,3 +31,5 @@
         owner: root
         group: root
         mode: "0644"
+
+    - import_playbook: ad.yml

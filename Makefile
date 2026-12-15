@@ -11,27 +11,29 @@ ANSIBLE_DIR := configuracion
 
 # Variables de backend para OpenTofu (ADR-012).
 # Se pasan por entorno: make init RG=... SA=... CONTAINER=...
-RG        ?= raiz-rg
-SA        ?= raizstorage
-CONTAINER ?= tfstate
+RG          ?= raiz-rg
+SA          ?= raizstorage
+CONTAINER   ?= tfstate
 BACKEND_KEY ?= raiz.tfstate
 
 # Backend local por defecto si no se define uno remoto
 BACKEND_OPTS ?=
 
-.PHONY: help init plan apply destroy validate check fmt ansible-ping clean
+.PHONY: help prepare init plan apply destroy validate check fmt ansible-deps ansible-ping clean
 
 help: ## Muestra esta ayuda
 	@echo "Proyecto RAÍZ — objetivos disponibles:"
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
 		awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
 
-prepare: ## Prepara el anfitrión (paquetes, imagen, libvirt, llaves). Idempotente
+prepare: ## Prepara el anfitrión (paquetes, imagen, libvirt, llaves, Ansible). Idempotente
 	bash scripts/preparar-anfitrion.sh
 
 init: ## Inicializa OpenTofu (libvirt + azure) y descarga providers
 	cd $(LIBVIRT_DIR) && tofu init $(BACKEND_OPTS)
 	cd $(AZURE_DIR)   && tofu init $(BACKEND_OPTS)
+	ansible-galaxy collection install -r $(ANSIBLE_DIR)/requirements.yml
+
 
 fmt: ## Formatea archivos .tf
 	cd $(LIBVIRT_DIR) && tofu fmt -recursive

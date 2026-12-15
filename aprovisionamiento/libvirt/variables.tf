@@ -16,8 +16,8 @@ variable "pool" {
   default     = "default"
 }
 
-variable "imagen_windows" {
-  description = "Ruta de la ISO de Windows Server 2025"
+variable "imagen_base_windows" {
+  description = "Imagen qcow2 base de Windows Server 2025 (preparada una vez, ver scripts/imagen-windows/)"
   type        = string
-  default     = "/var/lib/libvirt/images/WindowsServer2025.iso"
+  default     = "/var/lib/libvirt/images/windows-server-2025-base.qcow2"
 }
