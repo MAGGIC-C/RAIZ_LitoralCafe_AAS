@@ -8,8 +8,7 @@ locals {
       ip        = "10.10.1.10"
       gateway   = "10.10.0.1"
       netmask   = "255.255.240.0"
-      network   = "hq-xal-net"
-      memory_mb = 2048
+      memory_mb = 4096
       vcpu      = 2
     }
     "ben-coa-srv01" = {
@@ -18,8 +17,7 @@ locals {
       ip        = "10.10.17.10"
       gateway   = "10.10.0.1"
       netmask   = "255.255.240.0"
-      network   = "ben-coa-net"
-      memory_mb = 2048
+      memory_mb = 3072
       vcpu      = 2
     }
     "ben-hua-srv01" = {
@@ -28,7 +26,6 @@ locals {
       ip        = "10.10.33.10"
       gateway   = "10.10.0.1"
       netmask   = "255.255.240.0"
-      network   = "ben-hua-net"
       memory_mb = 1024
       vcpu      = 1
     }
