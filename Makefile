@@ -54,14 +54,13 @@ apply: ## Crea toda la infraestructura (VM on-premise + Azure)
 	@echo "==> Configurando con Ansible..."
 	ansible-playbook -i $(ANSIBLE_DIR)/inventories/hosts.ini $(ANSIBLE_DIR)/playbooks/site.yml
 
-destroy: ## Destruye toda la infraestructura (pide confirmación)
-	@read -p "Esto DESTRUIRÁ toda la infraestructura. ¿Continuar? [s/N] " ans; \
-	if [ "$$ans" = "s" ] || [ "$$ans" = "S" ]; then \
-		cd $(LIBVIRT_DIR) && tofu destroy -auto-approve; \
-		cd $(AZURE_DIR)   && tofu destroy -auto-approve; \
-	else \
-		echo "Cancelado."; \
+destroy: ## Destruye toda la infraestructura (pide confirmación; FORCE=1 la omite)
+	@if [ "$(FORCE)" != "1" ]; then \
+		read -p "Esto DESTRUIRÁ toda la infraestructura. ¿Continuar? [s/N] " ans; \
+		[ "$$ans" = "s" ] || [ "$$ans" = "S" ] || { echo "Cancelado."; exit 1; }; \
 	fi
+	cd $(AZURE_DIR) && tofu destroy -auto-approve
+	cd $(LIBVIRT_DIR) && tofu destroy -auto-approve
 
 check: ## Verifica estado sin aplicar cambios
 	cd $(LIBVIRT_DIR) && tofu plan -detailed-exitcode; echo "libvirt exit: $$?"

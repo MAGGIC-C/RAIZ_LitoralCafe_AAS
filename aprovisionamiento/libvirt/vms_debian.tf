@@ -16,7 +16,7 @@ locals {
       sede      = "ben-coa"
       hostname  = "ben-coa-srv01"
       ip        = "10.10.17.10"
-      gateway   = "10.10.16.1"
+      gateway   = "10.10.0.1"
       netmask   = "255.255.240.0"
       network   = "ben-coa-net"
       memory_mb = 2048
@@ -26,7 +26,7 @@ locals {
       sede      = "ben-hua"
       hostname  = "ben-hua-srv01"
       ip        = "10.10.33.10"
-      gateway   = "10.10.32.1"
+      gateway   = "10.10.0.1"
       netmask   = "255.255.240.0"
       network   = "ben-hua-net"
       memory_mb = 1024
@@ -99,7 +99,7 @@ resource "libvirt_cloudinit_disk" "deb_seed" {
                 match:
                   name: "e*"
                 addresses:
-                  - ${each.value.ip}/20
+                  - ${each.value.ip}/16
                 routes:
                   - to: default
                     via: ${each.value.gateway}
@@ -200,7 +200,7 @@ resource "libvirt_domain" "deb" {
         model = { type = "virtio" }
         source = {
           network = {
-            network = each.value.network
+            network = libvirt_network.raiz_lan.name
           }
         }
       }

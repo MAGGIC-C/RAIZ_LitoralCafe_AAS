@@ -1,0 +1,33 @@
+---
+- name: Configuración base de las VM Debian
+  hosts: debian
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Esperar a que la VM acepte conexión SSH
+      ansible.builtin.wait_for_connection:
+        delay: 5
+        timeout: 300
+
+    - name: Recopilar datos del sistema
+      ansible.builtin.setup:
+
+    - name: Paquetes base
+      ansible.builtin.apt:
+        name:
+          - ca-certificates
+          - curl
+          - rsync
+          - vim
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Aviso de máquina gestionada por código
+      ansible.builtin.copy:
+        dest: /etc/motd
+        content: |
+          Gestionado por Ansible - Proyecto RAÍZ (Litoral Café). No editar a mano.
+        owner: root
+        group: root
+        mode: "0644"
