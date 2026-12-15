@@ -26,6 +26,9 @@ help: ## Muestra esta ayuda
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
 		awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
 
+prepare: ## Prepara el anfitrión (paquetes, imagen, libvirt, llaves). Idempotente
+	bash scripts/preparar-anfitrion.sh
+
 init: ## Inicializa OpenTofu (libvirt + azure) y descarga providers
 	cd $(LIBVIRT_DIR) && tofu init $(BACKEND_OPTS)
 	cd $(AZURE_DIR)   && tofu init $(BACKEND_OPTS)
