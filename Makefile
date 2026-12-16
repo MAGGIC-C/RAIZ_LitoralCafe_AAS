@@ -101,11 +101,16 @@ restaurar-portal: ## Restaura la base del portal desde el NAS (ARCHIVO=... opcio
 carga: ## Prueba de carga del portal con k6 (URL=... LOTE=... opcionales)
 	@mkdir -p pruebas/resultados
 	@URL=$${URL:-https://$$(tofu -chdir=$(AZURE_DIR) output -raw fqdn)}; F=$$(date +%Y%m%d-%H%M); \
+	export URL LOTE=$${LOTE:-LOTE-001} K6_WEB_DASHBOARD=true; \
 	echo "==> Carga contra $$URL — inicio $$(date +%H:%M:%S) (anota la hora para Zabbix)"; \
-	docker run --rm -u $$(id -u):$$(id -g) -v $$PWD/pruebas:/pruebas \
-		-e URL=$$URL -e LOTE=$${LOTE:-LOTE-001} \
-		-e K6_WEB_DASHBOARD=true -e K6_WEB_DASHBOARD_EXPORT=/pruebas/resultados/reporte-$$F.html \
-		grafana/k6 run --summary-export /pruebas/resultados/resumen-$$F.json /pruebas/carga/portal.js; \
+	if command -v k6 >/dev/null; then \
+		K6_WEB_DASHBOARD_EXPORT=pruebas/resultados/reporte-$$F.html \
+		k6 run --summary-export pruebas/resultados/resumen-$$F.json pruebas/carga/portal.js; \
+	elif command -v docker >/dev/null; then \
+		docker run --rm -u $$(id -u):$$(id -g) -v $$PWD/pruebas:/pruebas \
+			-e URL -e LOTE -e K6_WEB_DASHBOARD -e K6_WEB_DASHBOARD_EXPORT=/pruebas/resultados/reporte-$$F.html \
+			grafana/k6 run --summary-export /pruebas/resultados/resumen-$$F.json /pruebas/carga/portal.js; \
+	else echo "Falta k6: ver pruebas/carga/README.md"; exit 1; fi; \
 	echo "==> Fin $$(date +%H:%M:%S). Reporte: pruebas/resultados/reporte-$$F.html"
 
 destroy: ## Destruye toda la infraestructura (pide confirmación; FORCE=1 la omite)
