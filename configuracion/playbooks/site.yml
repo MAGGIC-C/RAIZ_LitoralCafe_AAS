@@ -33,5 +33,6 @@
         group: root
         mode: "0644"
 
-# import_playbook va fuera de tasks y al mismo nivel que el play anterior
-- import_playbook: ad.yml
+
+- name: Active Directory en BEN-COR
+  ansible.builtin.import_playbook: ad.yml

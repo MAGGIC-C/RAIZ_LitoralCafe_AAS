@@ -28,10 +28,20 @@ variable "admin_cidr" {
   default     = "*"
 }
 
+variable "prefijo" {
+  description = "Prefijo de nombres de recursos: raiz-<equipo>-<sitio>."
+  type        = string
+  default     = "raiz-e07-nube"
+}
+
 variable "etiquetas" {
-  type = map(string)
+  description = "Etiquetas obligatorias de la Ficha Maestra (6.6)."
+  type        = map(string)
   default = {
-    proyecto = "raiz"
-    entorno  = "laboratorio"
+    proyecto    = "raiz"
+    equipo      = "e07"
+    sitio       = "nube"
+    responsable = "zS24013072"
+    expira      = "2026-12-16"
   }
 }

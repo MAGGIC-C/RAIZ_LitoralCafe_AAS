@@ -1,11 +1,11 @@
 resource "azurerm_resource_group" "raiz" {
-  name     = "raiz-nube-rg"
+  name     = "${var.prefijo}-rg"
   location = var.region
   tags     = var.etiquetas
 }
 
 resource "azurerm_virtual_network" "nube" {
-  name                = "nube-vnet"
+  name                = "${var.prefijo}-vnet"
   address_space       = ["10.20.0.0/16"]
   location            = azurerm_resource_group.raiz.location
   resource_group_name = azurerm_resource_group.raiz.name
@@ -13,14 +13,14 @@ resource "azurerm_virtual_network" "nube" {
 }
 
 resource "azurerm_subnet" "app" {
-  name                 = "nube-app"
+  name                 = "${var.prefijo}-app"
   resource_group_name  = azurerm_resource_group.raiz.name
   virtual_network_name = azurerm_virtual_network.nube.name
   address_prefixes     = ["10.20.1.0/24"]
 }
 
 resource "azurerm_public_ip" "app" {
-  name                = "nube-app01-ip"
+  name                = "${var.prefijo}-app01-ip"
   location            = azurerm_resource_group.raiz.location
   resource_group_name = azurerm_resource_group.raiz.name
   allocation_method   = "Static"
@@ -30,7 +30,7 @@ resource "azurerm_public_ip" "app" {
 }
 
 resource "azurerm_network_security_group" "app" {
-  name                = "nube-app01-nsg"
+  name                = "${var.prefijo}-app01-nsg"
   location            = azurerm_resource_group.raiz.location
   resource_group_name = azurerm_resource_group.raiz.name
   tags                = var.etiquetas
@@ -73,7 +73,7 @@ resource "azurerm_network_security_group" "app" {
 }
 
 resource "azurerm_network_interface" "app" {
-  name                = "nube-app01-nic"
+  name                = "${var.prefijo}-app01-nic"
   location            = azurerm_resource_group.raiz.location
   resource_group_name = azurerm_resource_group.raiz.name
   tags                = var.etiquetas
@@ -93,7 +93,7 @@ resource "azurerm_network_interface_security_group_association" "app" {
 }
 
 resource "azurerm_linux_virtual_machine" "app" {
-  name                = "nube-app01"
+  name                = "${var.prefijo}-app01"
   computer_name       = "nube-app01"
   location            = azurerm_resource_group.raiz.location
   resource_group_name = azurerm_resource_group.raiz.name

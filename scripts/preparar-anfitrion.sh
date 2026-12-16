@@ -52,7 +52,7 @@ else
 fi
 
 # --- 2. Paquetes ---------------------------------------------------------
-PAQUETES=(qemu-system-x86 libvirt-daemon-system libvirt-clients make git curl openssh-client)
+PAQUETES=(qemu-system-x86 libvirt-daemon-system libvirt-clients make git curl openssh-client ovmf)
 faltan=()
 for p in "${PAQUETES[@]}"; do
   dpkg -s "$p" >/dev/null 2>&1 || faltan+=("$p")
