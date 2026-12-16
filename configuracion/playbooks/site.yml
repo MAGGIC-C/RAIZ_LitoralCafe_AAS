@@ -36,3 +36,12 @@
 
 - name: Active Directory en BEN-COR
   ansible.builtin.import_playbook: ad.yml
+
+- name: Docker
+  ansible.builtin.import_playbook: docker.yml
+
+- name: Usuarios, grupos y OU
+  ansible.builtin.import_playbook: directorio.yml
+
+- name: Proveedor de identidad
+  ansible.builtin.import_playbook: identidad.yml

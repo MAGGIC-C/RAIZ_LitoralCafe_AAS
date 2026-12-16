@@ -23,9 +23,9 @@ variable "dns_label" {
 }
 
 variable "admin_cidr" {
-  description = "Origen permitido para SSH. Laboratorio: abierto con llave; luego se restringe a la VPN."
+  description = "Origen permitido para SSH. El Makefile pasa tu IP publica."
   type        = string
-  default     = "*"
+  default     = "127.0.0.1/32"
 }
 
 variable "prefijo" {
@@ -42,6 +42,6 @@ variable "etiquetas" {
     equipo      = "e07"
     sitio       = "nube"
     responsable = "zS24013072"
-    expira      = "2026-12-16"
+    expira      = "2026-12-31"
   }
 }

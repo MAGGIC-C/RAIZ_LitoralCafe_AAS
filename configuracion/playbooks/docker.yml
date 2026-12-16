@@ -1,0 +1,17 @@
+---
+- name: Docker en los nodos con contenedores
+  hosts: idp:monitoreo:correo
+  become: true
+  tasks:
+    - name: Instalar Docker y Compose (paquetes de Debian 13)
+      ansible.builtin.apt:
+        name: [docker.io, docker-cli, docker-compose]
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Habilitar Docker
+      ansible.builtin.systemd:
+        name: docker
+        enabled: true
+        state: started

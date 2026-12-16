@@ -1,0 +1,93 @@
+---
+# Adaptado del setup-ad.ps1 del equipo a la Ficha Maestra (6.5)
+- name: Objetos de Active Directory
+  hosts: windows
+  gather_facts: false
+  vars:
+    base_dn: DC=ad,DC=litoralcafe,DC=mx
+    personas_dn: "OU=personas,{{ base_dn }}"
+    usuarios:
+      - { uid: rsolis, nombre: Renata, apellido: Solis, ou: xalapa }
+      - { uid: imendoza, nombre: Ivan, apellido: Mendoza, ou: coatepec }
+      - { uid: preyes, nombre: Paola, apellido: Reyes, ou: huatusco }
+      - { uid: turibe, nombre: Tomas, apellido: Uribe, ou: cordoba }
+  tasks:
+    - name: Esperar a que Active Directory responda
+      ansible.windows.win_powershell:
+        script: |
+          Get-ADDomain | Out-Null
+          $Ansible.Changed = $false
+        error_action: stop
+      register: ad_listo
+      until: ad_listo is success
+      retries: 40
+      delay: 15
+
+    # Solo laboratorio: permite a Keycloak usar LDAP simple en el puerto 389
+    - name: No exigir firma LDAP
+      ansible.windows.win_regedit:
+        path: HKLM:\SYSTEM\CurrentControlSet\Services\NTDS\Parameters
+        name: LDAPServerIntegrity
+        data: 1
+        type: dword
+
+    - name: Desactivar la exigencia de firma LDAP de Windows Server 2025
+      ansible.windows.win_regedit:
+        path: HKLM:\SYSTEM\CurrentControlSet\Services\NTDS\Parameters
+        name: LDAPServerEnforceIntegrity
+        data: 0
+        type: dword
+
+    - name: OU principales
+      microsoft.ad.ou:
+        name: "{{ item }}"
+        path: "{{ base_dn }}"
+      loop: [personas, grupos, servicios]
+
+    - name: OU por sede
+      microsoft.ad.ou:
+        name: "{{ item }}"
+        path: "{{ personas_dn }}"
+      loop: [xalapa, coatepec, huatusco, cordoba, itinerantes, temporales]
+
+    - name: Usuarios de prueba
+      microsoft.ad.user:
+        name: "{{ item.uid }}"
+        sam_account_name: "{{ item.uid }}"
+        upn: "{{ item.uid }}@ad.litoralcafe.mx"
+        firstname: "{{ item.nombre }}"
+        surname: "{{ item.apellido }}"
+        email: "{{ item.uid }}@lab.litoralcafe.mx"
+        path: "OU={{ item.ou }},{{ personas_dn }}"
+        password: "{{ usuarios_password }}"
+        update_password: on_create
+        password_never_expires: true
+        enabled: true
+      loop: "{{ usuarios }}"
+      loop_control:
+        label: "{{ item.uid }}"
+
+    - name: Cuenta de servicio de solo lectura para Keycloak
+      microsoft.ad.user:
+        name: svc-keycloak
+        sam_account_name: svc-keycloak
+        path: "OU=servicios,{{ base_dn }}"
+        password: "{{ svc_keycloak_password }}"
+        update_password: on_create
+        password_never_expires: true
+        enabled: true
+
+    - name: Grupos
+      microsoft.ad.group:
+        name: "{{ item.nombre }}"
+        scope: global
+        path: "OU=grupos,{{ base_dn }}"
+        members:
+          add: "{{ item.miembros }}"
+      loop:
+        - { nombre: admin, miembros: [rsolis] }
+        - { nombre: ti, miembros: [rsolis] }
+        - { nombre: calidad-exportacion, miembros: [turibe] }
+        - { nombre: planta-coatepec, miembros: [imendoza] }
+        - { nombre: planta-huatusco, miembros: [preyes] }
+        - { nombre: planta-cordoba, miembros: [turibe] }

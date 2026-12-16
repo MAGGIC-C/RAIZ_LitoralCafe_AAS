@@ -7,7 +7,7 @@ locals {
       hostname  = "hq-xal-srv01"
       ip        = "10.10.1.10"
       gateway   = "10.10.0.1"
-      memory_mb = 2048
+      memory_mb = 4096
       vcpu      = 2
     }
     "ben-coa-srv01" = {
@@ -133,6 +133,10 @@ resource "libvirt_domain" "deb" {
   memory_unit = "MiB"
   vcpu        = each.value.vcpu
   type        = "kvm"
+
+  cpu = {
+    mode = "host-passthrough"
+  }
 
   os = {
     type         = "hvm"

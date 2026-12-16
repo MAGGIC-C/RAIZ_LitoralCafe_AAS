@@ -9,7 +9,6 @@ locals {
     hostname  = "ben-cor-srv01"
     ip        = "10.10.49.10"
     gateway   = "10.10.0.1"
-    network   = "raiz-lan"
     memory_mb = 4096
     vcpu      = 2
     disk_gb   = 40
@@ -29,7 +28,7 @@ resource "libvirt_volume" "win_disk" {
   }
 
   backing_store = {
-    path = "/var/lib/libvirt/images/windows-server-2025-base.qcow2"
+    path = var.imagen_base_windows
     format = {
       type = "qcow2"
     }
@@ -100,7 +99,7 @@ resource "libvirt_domain" "win" {
         model = { type = "e1000e" }
         source = {
           network = {
-            network = local.win_vm.network
+            network = libvirt_network.raiz_lan.name
           }
         }
       }

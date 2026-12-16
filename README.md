@@ -30,7 +30,7 @@ red única `raiz-lan`, WinRM, SSH, Active Directory (`ad.litoralcafe.mx`, NetBIO
    - ejecutar `make apply` y escribirla cuando la pida (`--ask-vault-pass`).
 6. **Azure** (solo para la parte de nube): `az login` con la cuenta educativa; la región es `westus2`.
    Sin Azure, usa `make apply AZURE=0` y solo se crea el laboratorio local.
-7. **`make init && make apply`**.
+7. **`make all`**.
 8. Para destruir todo: **`make destroy FORCE=1`**.
 
 > **Nota:** `make apply` tarda ~10–20 min porque `ad.yml` promueve el dominio
@@ -51,8 +51,6 @@ bash scripts/preparar-anfitrion.sh --verificar
 # Inicializar OpenTofu (backend local por defecto)
 make init
 
-# Inicializar con backend remoto en Azure (ADR-012)
-make init BACKEND_OPTS='-backend-config="resource_group_name=..." -backend-config="storage_account_name=..." -backend-config="container_name=tfstate" -backend-config="key=raiz.tfstate"'
 
 # Ver plan (no crea nada)
 make plan

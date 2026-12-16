@@ -24,6 +24,12 @@ AZURE ?= 1
 # El ID de suscripción sale de 'az login' (no se guarda en el repo)
 export ARM_SUBSCRIPTION_ID ?= $(shell az account show --query id -o tsv 2>/dev/null)
 
+# IP publica del operador para la regla SSH de Azure
+MI_IP := $(shell curl -fsS4 --max-time 5 https://api.ipify.org 2>/dev/null)
+ifneq ($(MI_IP),)
+export TF_VAR_admin_cidr ?= $(MI_IP)/32
+endif
+
 # Archivo de contraseña del vault (fuera del repo)
 VAULT_PASS_FILE ?= $(HOME)/.vault-pass
 
@@ -31,12 +37,17 @@ VAULT_PASS_FILE ?= $(HOME)/.vault-pass
 # si no, se pide la contraseña interactivamente.
 ANSIBLE_VAULT_OPTS ?= $(shell test -f $(VAULT_PASS_FILE) && echo "--vault-password-file $(VAULT_PASS_FILE)" || echo "--ask-vault-pass")
 
-.PHONY: help prepare init plan apply destroy validate check fmt ansible-ping clean
+.PHONY: help all prepare init plan apply destroy validate check fmt ansible-ping clean
 
 help: ## Muestra esta ayuda
 	@echo "Proyecto RAÍZ — objetivos disponibles:"
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
 		awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
+
+all: ## Construye todo desde cero (prepare + init + apply)
+	$(MAKE) prepare
+	$(MAKE) init
+	$(MAKE) apply
 
 prepare: ## Prepara el anfitrión (paquetes, imagen, libvirt, llaves, Ansible). Idempotente
 	bash scripts/preparar-anfitrion.sh

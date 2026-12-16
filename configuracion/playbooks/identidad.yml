@@ -1,0 +1,53 @@
+---
+- name: Keycloak federado con Active Directory
+  hosts: idp
+  become: true
+  vars:
+    destino: /opt/raiz/identidad
+    origen: "{{ playbook_dir }}/../../contenedores/identidad"
+    portal_fqdn: raiz-litoralcafe.westus2.cloudapp.azure.com
+  tasks:
+    - name: Directorio del servicio
+      ansible.builtin.file:
+        path: "{{ destino }}"
+        state: directory
+        mode: "0755"
+
+    - name: Compose y proxy
+      ansible.builtin.copy:
+        src: "{{ origen }}/{{ item }}"
+        dest: "{{ destino }}/{{ item }}"
+        mode: "0644"
+      loop: [docker-compose.yml, Caddyfile]
+
+    - name: Variables secretas
+      ansible.builtin.template:
+        src: "{{ origen }}/env.j2"
+        dest: "{{ destino }}/.env"
+        mode: "0600"
+      no_log: true
+
+    - name: Realm de Keycloak
+      ansible.builtin.template:
+        src: "{{ origen }}/realm-litoralcafe.json.j2"
+        dest: "{{ destino }}/realm-litoralcafe.json"
+        mode: "0644"
+      no_log: true
+
+    - name: Nombre del IdP en el propio nodo
+      ansible.builtin.lineinfile:
+        path: /etc/hosts
+        line: "127.0.0.1 idp.lab.litoralcafe.mx"
+
+    - name: Levantar contenedores
+      community.docker.docker_compose_v2:
+        project_src: "{{ destino }}"
+
+    - name: Esperar a que el realm responda
+      ansible.builtin.uri:
+        url: https://idp.lab.litoralcafe.mx/realms/litoralcafe
+        validate_certs: false
+      register: realm
+      until: realm.status == 200
+      retries: 60
+      delay: 5
