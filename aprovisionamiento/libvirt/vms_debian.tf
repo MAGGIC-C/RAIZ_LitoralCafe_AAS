@@ -7,7 +7,6 @@ locals {
       hostname  = "hq-xal-srv01"
       ip        = "10.10.1.10"
       gateway   = "10.10.0.1"
-      netmask   = "255.255.240.0"
       memory_mb = 2048
       vcpu      = 2
     }
@@ -16,7 +15,6 @@ locals {
       hostname  = "ben-coa-srv01"
       ip        = "10.10.17.10"
       gateway   = "10.10.0.1"
-      netmask   = "255.255.240.0"
       memory_mb = 2048
       vcpu      = 2
     }
@@ -25,7 +23,6 @@ locals {
       hostname  = "ben-hua-srv01"
       ip        = "10.10.33.10"
       gateway   = "10.10.0.1"
-      netmask   = "255.255.240.0"
       memory_mb = 1024
       vcpu      = 1
     }

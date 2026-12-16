@@ -29,7 +29,7 @@ resource "libvirt_volume" "win_disk" {
   }
 
   backing_store = {
-    path   = "/var/lib/libvirt/images/windows-server-2025-base.qcow2"
+    path = "/var/lib/libvirt/images/windows-server-2025-base.qcow2"
     format = {
       type = "qcow2"
     }
