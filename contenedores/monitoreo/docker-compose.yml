@@ -26,6 +26,9 @@ services:
       POSTGRES_PASSWORD: ${ZBX_DB_PASSWORD}
       ZBX_CACHESIZE: 64M
     ports: ["10051:10051"]
+    # Para las pruebas web contra Keycloak (host virtual de Caddy)
+    extra_hosts:
+      - "idp.lab.litoralcafe.mx:10.10.1.10"
     depends_on:
       db:
         condition: service_healthy

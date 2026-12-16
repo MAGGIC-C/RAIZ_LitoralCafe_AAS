@@ -117,6 +117,24 @@
   vars:
     api: http://127.0.0.1:8080/api_jsonrpc.php
     grupo: Sedes RAIZ
+    portal_url: https://raiz-litoralcafe.westus2.cloudapp.azure.com
+    # Detección rápida de agentes caídos para el simulacro (por defecto 30m)
+    ajustes_plantillas:
+      - { plantilla: "Linux by Zabbix agent active", macro: "{$AGENT.NODATA_TIMEOUT}", valor: "2m" }
+      - { plantilla: "Windows by Zabbix agent active", macro: "{$AGENT.NODATA_TIMEOUT}", valor: "2m" }
+    # Revisiones desde fuera de cada servicio (detectan contenedores caídos)
+    checks_tcp:
+      - { nombre: "Correo SMTP (ben-coa)", key: "net.tcp.service[smtp,10.10.17.10,25]" }
+      - { nombre: "Correo IMAP (ben-coa)", key: "net.tcp.service[imap,10.10.17.10,143]" }
+      - { nombre: "Webmail (ben-coa)", key: "net.tcp.service[http,10.10.17.10,8888]" }
+      - { nombre: "NAS NFS (ben-coa)", key: "net.tcp.service[tcp,10.10.17.10,2049]" }
+      - { nombre: "NAS SMB (ben-coa)", key: "net.tcp.service[tcp,10.10.17.10,445]" }
+      - { nombre: "DNS interno (hq-xal)", key: "net.tcp.service[tcp,10.10.1.10,53]" }
+      - { nombre: "Active Directory LDAP (ben-cor)", key: "net.tcp.service[tcp,10.10.49.10,389]" }
+      - { nombre: "VPN hacia Azure (nube-app01)", key: "net.tcp.service[tcp,10.20.1.10,443]" }
+    checks_web:
+      - { nombre: Keycloak, url: "https://idp.lab.litoralcafe.mx/realms/litoralcafe" }
+      - { nombre: Portal, url: "{{ portal_url }}/health" }
     reglas:
       - { nombre: "Autorregistro Linux", meta: raiz-linux, plantilla: "Linux by Zabbix agent active" }
       - { nombre: "Autorregistro Windows", meta: raiz-windows, plantilla: "Windows by Zabbix agent active" }
@@ -414,4 +432,166 @@
         headers: { Authorization: "Bearer {{ token }}" }
         body: { jsonrpc: "2.0", method: authentication.update, id: 1, params: { saml_auth_enabled: 1 } }
       when: zbx_auth.json.result.saml_auth_enabled | string != "1"
+      changed_when: true
+
+    - name: Correo de rsolis para las alertas (también recibe las del grupo de administradores)
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        headers: { Authorization: "Bearer {{ token }}" }
+        body: { jsonrpc: "2.0", method: user.get, id: 1, params: { output: [userid], selectMedias: [sendto], filter: { username: [rsolis] } } }
+      register: zbx_rsolis
+
+    - name: Asignar el buzón de alertas a rsolis
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        headers: { Authorization: "Bearer {{ token }}" }
+        body:
+          jsonrpc: "2.0"
+          method: user.update
+          id: 1
+          params:
+            userid: "{{ zbx_rsolis.json.result[0].userid }}"
+            medias: [{ mediatypeid: "{{ mt.json.result[0].mediatypeid }}", sendto: [alertas@lab.litoralcafe.mx], active: 0, severity: 60, period: "1-7,00:00-24:00" }]
+      when: zbx_rsolis.json.result[0].medias | length == 0
+      changed_when: true
+
+    # ---------- Macros de plantilla ----------
+    - name: Macros actuales de las plantillas
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        headers: { Authorization: "Bearer {{ token }}" }
+        body: { jsonrpc: "2.0", method: usermacro.get, id: 1, params: { output: [hostmacroid, hostid, macro, value], templateids: "{{ plantillas.json.result | map(attribute='templateid') | list }}" } }
+      register: macros
+
+    - name: Ajustar macros de detección
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        headers: { Authorization: "Bearer {{ token }}" }
+        body: "{{ {'jsonrpc': '2.0', 'id': 1, 'method': 'usermacro.update', 'params': {'hostmacroid': actual[0].hostmacroid, 'value': item.valor}} if actual | length > 0 else {'jsonrpc': '2.0', 'id': 1, 'method': 'usermacro.create', 'params': {'hostid': tid, 'macro': item.macro, 'value': item.valor}} }}"
+      vars:
+        tid: "{{ (plantillas.json.result | selectattr('host', 'equalto', item.plantilla) | first).templateid }}"
+        actual: "{{ macros.json.result | selectattr('hostid', 'equalto', tid) | selectattr('macro', 'equalto', item.macro) | list }}"
+      loop: "{{ ajustes_plantillas }}"
+      when: actual | length == 0 or actual[0].value != item.valor
+      changed_when: true
+
+    # AppXSvc arranca y se detiene solo en Windows Core: no es una falla
+    - name: Excluir AppXSvc de la vigilancia de servicios de Windows
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        headers: { Authorization: "Bearer {{ token }}" }
+        body: { jsonrpc: "2.0", method: usermacro.update, id: 1, params: { hostmacroid: "{{ m.hostmacroid }}", value: "{{ m.value | regex_replace('^\\^\\(\\?:', '^(?:AppXSvc|') }}" } }
+      vars:
+        tid: "{{ (plantillas.json.result | selectattr('host', 'equalto', 'Windows by Zabbix agent active') | first).templateid }}"
+        m: "{{ macros.json.result | selectattr('hostid', 'equalto', tid) | selectattr('macro', 'equalto', '{$SERVICE.NAME.NOT_MATCHES}') | first }}"
+      when: "'AppXSvc' not in m.value"
+      changed_when: true
+
+    # ---------- Host "Servicios RAIZ": revisiones desde fuera ----------
+    - name: Host de servicios
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        headers: { Authorization: "Bearer {{ token }}" }
+        body: { jsonrpc: "2.0", method: host.get, id: 1, params: { output: [hostid], selectInterfaces: [interfaceid], filter: { host: [servicios-raiz] } } }
+      register: hs
+
+    - name: Crear host de servicios
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        headers: { Authorization: "Bearer {{ token }}" }
+        body:
+          jsonrpc: "2.0"
+          method: host.create
+          id: 1
+          params:
+            host: servicios-raiz
+            name: Servicios RAIZ
+            groups: [{ groupid: "{{ grupo_id }}" }]
+            interfaces: [{ type: 1, main: 1, useip: 1, ip: 127.0.0.1, dns: "", port: "10050" }]
+      when: hs.json.result | length == 0
+      changed_when: true
+
+    - name: Releer host de servicios
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        headers: { Authorization: "Bearer {{ token }}" }
+        body: { jsonrpc: "2.0", method: host.get, id: 1, params: { output: [hostid], selectInterfaces: [interfaceid], selectItems: [key_], selectTriggers: [description], selectHttpTests: [name], filter: { host: [servicios-raiz] } } }
+      register: hs
+
+    - name: Datos del host de servicios
+      ansible.builtin.set_fact:
+        hs_id: "{{ hs.json.result[0].hostid }}"
+        hs_if: "{{ hs.json.result[0].interfaces[0].interfaceid }}"
+        hs_items: "{{ hs.json.result[0]['items'] | map(attribute='key_') | list }}"
+        hs_triggers: "{{ hs.json.result[0].triggers | map(attribute='description') | list }}"
+        hs_web: "{{ hs.json.result[0].httpTests | map(attribute='name') | list }}"
+
+    - name: Revisiones TCP de cada servicio (cada 30 s)
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        headers: { Authorization: "Bearer {{ token }}" }
+        body: { jsonrpc: "2.0", method: item.create, id: 1, params: { name: "{{ item.nombre }}", key_: "{{ item.key }}", hostid: "{{ hs_id }}", interfaceid: "{{ hs_if }}", type: 3, value_type: 3, delay: 30s } }
+      loop: "{{ checks_tcp }}"
+      when: item.key not in hs_items
+      changed_when: true
+
+    - name: Alertas de servicio caído (1 min sin responder)
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        headers: { Authorization: "Bearer {{ token }}" }
+        body: { jsonrpc: "2.0", method: trigger.create, id: 1, params: { description: "Servicio caído: {{ item.nombre }}", expression: "max(/servicios-raiz/{{ item.key }},#2)=0", priority: 4 } }
+      loop: "{{ checks_tcp }}"
+      when: "('Servicio caído: ' ~ item.nombre) not in hs_triggers"
+      changed_when: true
+
+    - name: Pruebas web (Keycloak y portal, cada 30 s)
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        headers: { Authorization: "Bearer {{ token }}" }
+        body:
+          jsonrpc: "2.0"
+          method: httptest.create
+          id: 1
+          params:
+            name: "{{ item.nombre }}"
+            hostid: "{{ hs_id }}"
+            delay: 30s
+            verify_peer: 0
+            verify_host: 0
+            steps: [{ name: "GET {{ item.nombre }}", no: 1, url: "{{ item.url }}", status_codes: "200" }]
+      loop: "{{ checks_web }}"
+      when: item.nombre not in hs_web
+      changed_when: true
+
+    - name: Alertas de servicio web caído
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        headers: { Authorization: "Bearer {{ token }}" }
+        body: { jsonrpc: "2.0", method: trigger.create, id: 1, params: { description: "Servicio caído: {{ item.nombre }} (web)", expression: "last(/servicios-raiz/web.test.fail[{{ item.nombre }}])<>0", priority: 4 } }
+      loop: "{{ checks_web }}"
+      when: "('Servicio caído: ' ~ item.nombre ~ ' (web)') not in hs_triggers"
       changed_when: true

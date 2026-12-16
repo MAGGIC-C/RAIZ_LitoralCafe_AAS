@@ -37,7 +37,7 @@ VAULT_PASS_FILE ?= $(HOME)/.vault-pass
 # si no, se pide la contraseña interactivamente.
 ANSIBLE_VAULT_OPTS ?= $(shell test -f $(VAULT_PASS_FILE) && echo "--vault-password-file $(VAULT_PASS_FILE)" || echo "--ask-vault-pass")
 
-.PHONY: help all prepare init plan apply destroy validate check fmt ansible-ping clean respaldo-portal restaurar-portal respaldos-blob carga
+.PHONY: help all prepare init plan apply destroy validate check fmt ansible-ping clean respaldo-portal restaurar-portal respaldos-blob carga configurar romper reconstruir
 
 help: ## Muestra esta ayuda
 	@echo "Proyecto RAÍZ — objetivos disponibles:"
@@ -112,6 +112,21 @@ carga: ## Prueba de carga del portal con k6 (URL=... LOTE=... opcionales)
 			grafana/k6 run --summary-export /pruebas/resultados/resumen-$$F.json /pruebas/carga/portal.js; \
 	else echo "Falta k6: ver pruebas/carga/README.md"; exit 1; fi; \
 	echo "==> Fin $$(date +%H:%M:%S). Reporte: pruebas/resultados/reporte-$$F.html"
+
+configurar: ## Solo Ansible (sin OpenTofu): reconfigura servicios y contenedores
+	ansible-playbook -i $(ANSIBLE_DIR)/inventories/hosts.ini $(ANSIBLE_DIR)/playbooks/site.yml $(ANSIBLE_VAULT_OPTS)
+	@if [ "$(AZURE)" = "1" ]; then \
+		ansible-playbook -i $(ANSIBLE_DIR)/inventories/hosts.ini $(ANSIBLE_DIR)/playbooks/nube.yml $(ANSIBLE_VAULT_OPTS); \
+	fi
+
+romper: ## Simulacro: rompe un componente a propósito (C=idp|correo|nas|vm-coa|nube|...)
+	@bash scripts/simulacro.sh $(C)
+
+reconstruir: ## Simulacro: recrea lo que falte (OpenTofu + Ansible) y mide el RTO
+	@inicio=$$(date +%s); echo "==> Reconstrucción iniciada $$(date +%H:%M:%S)"; \
+	$(MAKE) --no-print-directory apply; \
+	fin=$$(date +%s); t=$$((fin - inicio)); \
+	echo "==> RTO medido: $$((t / 60)) min $$((t % 60)) s  (fin $$(date +%H:%M:%S))"
 
 destroy: ## Destruye toda la infraestructura (pide confirmación; FORCE=1 la omite)
 	@if [ "$(FORCE)" != "1" ]; then \

@@ -240,6 +240,32 @@ else
   hecho "Bloque SSH para 10.10.* agregado (solo laboratorio: no verifica huellas)"
 fi
 
+# --- Nombres del laboratorio en el anfitrión -----------------------------
+# El navegador del operador debe resolver el IdP para el inicio de sesión único.
+LINEA_HOSTS="10.10.1.10 idp.lab.litoralcafe.mx mon.lab.litoralcafe.mx"
+if grep -q "idp.lab.litoralcafe.mx" /etc/hosts; then
+  ok "/etc/hosts resuelve idp.lab.litoralcafe.mx"
+elif [ "$SOLO_VERIFICAR" -eq 1 ]; then
+  falta "/etc/hosts no resuelve idp.lab.litoralcafe.mx"
+else
+  echo "$LINEA_HOSTS  # raiz-lab" | $SUDO tee -a /etc/hosts >/dev/null
+  hecho "idp.lab.litoralcafe.mx agregado a /etc/hosts"
+fi
+
+# --- k6 para la prueba de carga (make carga) -----------------------------
+if command -v k6 >/dev/null; then
+  ok "k6 $(k6 version 2>/dev/null | awk '{print $2}')"
+elif [ "$SOLO_VERIFICAR" -eq 1 ]; then
+  falta "k6 no instalado"
+else
+  K6_URL=$(curl -fsSL https://api.github.com/repos/grafana/k6/releases/latest | grep -o 'https://[^"]*linux-amd64.tar.gz' | head -1)
+  K6_TMP=$(mktemp -d)
+  curl -fsSL "$K6_URL" | tar xz -C "$K6_TMP"
+  $SUDO install "$K6_TMP"/k6-*/k6 /usr/local/bin/k6
+  rm -rf "$K6_TMP"
+  hecho "k6 instalado"
+fi
+
 # --- Resumen -------------------------------------------------------------
 echo
 if [ "$RELOGIN" -eq 1 ]; then
