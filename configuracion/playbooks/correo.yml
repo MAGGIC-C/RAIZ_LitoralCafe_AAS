@@ -41,27 +41,31 @@
           {"IMAP": {"Host": "mailserver", "Port": 993, "Secure": "SSL", "VerifyCertificate": false},
            "SMTP": {"Host": "mailserver", "Port": 465, "Secure": "SSL", "VerifyCertificate": false}}
 
+    # docker-mailserver se apaga si arranca sin buzones, así que se crean antes
+    # de levantarlo. La contraseña se cifra en la VM (SHA512-CRYPT).
+    - name: Cifrar la contraseña de los buzones
+      ansible.builtin.command: openssl passwd -6 -salt {{ (correo_password | hash('sha1'))[:16] }} -stdin
+      args:
+        stdin: "{{ correo_password }}"
+      register: correo_hash
+      changed_when: false
+      no_log: true
+
+    - name: Buzones (postfix-accounts.cf)
+      ansible.builtin.copy:
+        dest: "{{ destino }}/data/config/postfix-accounts.cf"
+        mode: "0640"
+        content: |
+          {% for b in buzones %}
+          {{ b }}@{{ dominio }}|{SHA512-CRYPT}{{ correo_hash.stdout }}
+          {% endfor %}
+      no_log: true
+
     - name: Levantar contenedores
       community.docker.docker_compose_v2:
         project_src: "{{ destino }}"
         wait: true
         wait_timeout: 300
-
-    - name: Buzones existentes
-      ansible.builtin.command: docker compose exec -T mailserver setup email list
-      args:
-        chdir: "{{ destino }}"
-      register: lista_buzones
-      changed_when: false
-
-    - name: Crear buzones
-      ansible.builtin.command: >
-        docker compose exec -T mailserver setup email add {{ item }}@{{ dominio }} {{ correo_password }}
-      args:
-        chdir: "{{ destino }}"
-      loop: "{{ buzones }}"
-      when: (item ~ '@' ~ dominio) not in lista_buzones.stdout
-      no_log: true
 
     - name: Llave DKIM con selector {{ selector }}
       ansible.builtin.command: >
