@@ -42,6 +42,9 @@ services:
       ZBX_SERVER_PORT: 10051
       PHP_TZ: America/Mexico_City
     ports: ["8080:8080"]
+    # Certificado de firma de Keycloak para validar las respuestas SAML
+    volumes:
+      - ./certs:/etc/zabbix/web/certs:ro
     depends_on: [server]
 
 volumes:

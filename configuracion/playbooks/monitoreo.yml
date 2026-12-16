@@ -27,6 +27,31 @@
         mode: "0600"
       no_log: true
 
+    - name: Metadatos SAML del realm (Keycloak corre en este mismo nodo)
+      ansible.builtin.uri:
+        url: https://idp.lab.litoralcafe.mx/realms/litoralcafe/protocol/saml/descriptor
+        validate_certs: false
+        return_content: true
+      register: saml_meta
+      until: saml_meta.status == 200
+      retries: 30
+      delay: 5
+
+    - name: Directorio de certificados
+      ansible.builtin.file:
+        path: "{{ destino }}/certs"
+        state: directory
+        mode: "0755"
+
+    - name: Certificado de firma del IdP para Zabbix
+      ansible.builtin.copy:
+        dest: "{{ destino }}/certs/idp.crt"
+        mode: "0644"
+        content: "{{ (['-----BEGIN CERTIFICATE-----'] + (b64 | regex_findall('.{1,64}')) + ['-----END CERTIFICATE-----', '']) | join(nl) }}"
+      vars:
+        nl: "\n"
+        b64: "{{ saml_meta.content | regex_findall('X509Certificate>([^<]+)<') | first }}"
+
     - name: Levantar contenedores
       community.docker.docker_compose_v2:
         project_src: "{{ destino }}"
@@ -302,4 +327,91 @@
         headers: { Authorization: "Bearer {{ token }}" }
         body: { jsonrpc: "2.0", method: host.delete, id: 1, params: ["{{ host_fabrica.json.result[0].hostid }}"] }
       when: host_fabrica.json.result | length > 0
+      changed_when: true
+
+    # ---------- SSO por SAML con Keycloak (mismo usuario que el portal) ----------
+    - name: Usuarios de AD que entran a Zabbix por SSO
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        headers: { Authorization: "Bearer {{ token }}" }
+        body: { jsonrpc: "2.0", method: user.get, id: 1, params: { output: [username], filter: { username: [rsolis] } } }
+      register: zbx_usuarios
+
+    # rsolis es la Directora de TI (Ficha 4): rol Super admin. Su contraseña real vive en AD.
+    - name: Crear rsolis en Zabbix
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        headers: { Authorization: "Bearer {{ token }}" }
+        body:
+          jsonrpc: "2.0"
+          method: user.create
+          id: 1
+          params:
+            username: rsolis
+            name: Renata
+            surname: Solis
+            passwd: "{{ usuarios_password }}"
+            roleid: "3"
+            usrgrps: [{ usrgrpid: "7" }]
+      when: zbx_usuarios.json.result | length == 0
+      changed_when: true
+      no_log: true
+
+    - name: Directorio SAML existente
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        headers: { Authorization: "Bearer {{ token }}" }
+        body: { jsonrpc: "2.0", method: userdirectory.get, id: 1, params: { output: [userdirectoryid], filter: { idp_type: 2 } } }
+      register: zbx_saml
+
+    - name: Crear el directorio SAML (Keycloak, realm litoralcafe)
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        headers: { Authorization: "Bearer {{ token }}" }
+        body:
+          jsonrpc: "2.0"
+          method: userdirectory.create
+          id: 1
+          params:
+            idp_type: 2
+            idp_entityid: https://idp.lab.litoralcafe.mx/realms/litoralcafe
+            sso_url: https://idp.lab.litoralcafe.mx/realms/litoralcafe/protocol/saml
+            slo_url: https://idp.lab.litoralcafe.mx/realms/litoralcafe/protocol/saml
+            sp_entityid: zabbix
+            username_attribute: username
+            nameid_format: "urn:oasis:names:tc:SAML:1.1:nameid-format:unspecified"
+            # Solo se exige que Keycloak firme las aserciones; Zabbix no firma (sin llave de SP)
+            sign_assertions: 1
+            sign_messages: 0
+            sign_authn_requests: 0
+            sign_logout_requests: 0
+            sign_logout_responses: 0
+      when: zbx_saml.json.result | length == 0
+      changed_when: true
+
+    - name: Estado de la autenticación
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        headers: { Authorization: "Bearer {{ token }}" }
+        body: { jsonrpc: "2.0", method: authentication.get, id: 1, params: { output: [saml_auth_enabled] } }
+      register: zbx_auth
+
+    - name: Activar el inicio de sesión SAML
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        headers: { Authorization: "Bearer {{ token }}" }
+        body: { jsonrpc: "2.0", method: authentication.update, id: 1, params: { saml_auth_enabled: 1 } }
+      when: zbx_auth.json.result.saml_auth_enabled | string != "1"
       changed_when: true
