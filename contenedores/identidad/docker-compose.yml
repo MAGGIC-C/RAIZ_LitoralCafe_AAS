@@ -30,7 +30,7 @@ services:
       KC_HOSTNAME: https://idp.lab.litoralcafe.mx
       KC_HTTP_ENABLED: "true"
       KC_PROXY_HEADERS: xforwarded
-      JAVA_OPTS_KC_HEAP: "-Xms256m -Xmx768m"
+      JAVA_OPTS_KC_HEAP: "-Xms256m -Xmx640m"
     volumes:
       - ./realm-litoralcafe.json:/opt/keycloak/data/import/realm-litoralcafe.json:ro
     depends_on:

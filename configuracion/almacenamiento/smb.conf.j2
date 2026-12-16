@@ -1,0 +1,20 @@
+# Gestionado por Ansible (almacenamiento.yml). No editar a mano.
+[global]
+   workgroup = LITORAL
+   server string = Litoral Cafe NAS (ben-coa)
+   security = user
+   map to guest = never
+   server role = standalone server
+   dns proxy = no
+
+{% for area in nas_areas %}
+[{{ area }}]
+   path = {{ nas_mount }}/{{ area }}
+   browseable = yes
+   read only = no
+   valid users = @{{ area }}
+   force group = {{ area }}
+   create mask = 0660
+   directory mask = 2770
+
+{% endfor %}

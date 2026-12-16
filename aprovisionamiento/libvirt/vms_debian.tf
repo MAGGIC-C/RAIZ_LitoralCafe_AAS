@@ -67,6 +67,25 @@ resource "libvirt_volume" "deb_disk" {
   }
 }
 
+# ---------- Discos del RAID del NAS (solo ben-coa-srv01) ----------
+locals {
+  discos_nas = ["vdb", "vdc"]
+}
+
+resource "libvirt_volume" "nas_disk" {
+  for_each = toset(local.discos_nas)
+
+  name     = "ben-coa-srv01-nas-${each.key}.qcow2"
+  pool     = var.pool
+  capacity = 5368709120
+
+  target = {
+    format = {
+      type = "qcow2"
+    }
+  }
+}
+
 # ---------- Cloud-init por VM (hostname + IP fija + llave SSH) ----------
 resource "libvirt_cloudinit_disk" "deb_seed" {
   for_each = local.vms_debian
@@ -161,7 +180,7 @@ resource "libvirt_domain" "deb" {
       }
     ]
 
-    disks = [
+    disks = concat([
       {
         source = {
           volume = {
@@ -190,7 +209,23 @@ resource "libvirt_domain" "deb" {
           bus = "sata"
         }
       }
-    ]
+      ], [
+      for dev in(each.key == "ben-coa-srv01" ? local.discos_nas : []) : {
+        source = {
+          volume = {
+            pool   = libvirt_volume.nas_disk[dev].pool
+            volume = libvirt_volume.nas_disk[dev].name
+          }
+        }
+        target = {
+          dev = dev
+          bus = "virtio"
+        }
+        driver = {
+          type = "qcow2"
+        }
+      }
+    ])
 
     interfaces = [
       {

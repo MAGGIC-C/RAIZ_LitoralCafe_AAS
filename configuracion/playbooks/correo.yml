@@ -1,0 +1,87 @@
+---
+# U3: correo de lab.litoralcafe.mx con SPF, DKIM (selector raiz2026) y DMARC.
+# Basado en el setup.sh de ben-coa-mail01 del equipo.
+- name: Servidor de correo en ben-coa-srv01
+  hosts: correo
+  become: true
+  vars:
+    destino: /opt/raiz/correo
+    origen: "{{ playbook_dir }}/../../contenedores/correo"
+    dominio: lab.litoralcafe.mx
+    selector: raiz2026
+    buzones: [postmaster, trazabilidad, alertas, prueba]
+  tasks:
+    - name: Directorios del servicio
+      ansible.builtin.file:
+        path: "{{ destino }}/{{ item }}"
+        state: directory
+        mode: "0755"
+      loop: ["", certs, data/config, data/snappymail/_data_/_default_/domains]
+
+    - name: Compose y variables (sin secretos)
+      ansible.builtin.copy:
+        src: "{{ origen }}/{{ item }}"
+        dest: "{{ destino }}/{{ item }}"
+        mode: "0644"
+      loop: [docker-compose.yml, mailserver.env]
+
+    - name: Certificado autofirmado del laboratorio
+      ansible.builtin.command: >
+        openssl req -x509 -nodes -newkey rsa:2048 -days 825
+        -keyout {{ destino }}/certs/mail.key -out {{ destino }}/certs/mail.crt
+        -subj /CN=mail.{{ dominio }}
+      args:
+        creates: "{{ destino }}/certs/mail.crt"
+
+    - name: Webmail apuntando al servidor de correo
+      ansible.builtin.copy:
+        dest: "{{ destino }}/data/snappymail/_data_/_default_/domains/{{ dominio }}.json"
+        mode: "0644"
+        content: |
+          {"IMAP": {"Host": "mailserver", "Port": 993, "Secure": "SSL", "VerifyCertificate": false},
+           "SMTP": {"Host": "mailserver", "Port": 465, "Secure": "SSL", "VerifyCertificate": false}}
+
+    - name: Levantar contenedores
+      community.docker.docker_compose_v2:
+        project_src: "{{ destino }}"
+        wait: true
+        wait_timeout: 300
+
+    - name: Buzones existentes
+      ansible.builtin.command: docker compose exec -T mailserver setup email list
+      args:
+        chdir: "{{ destino }}"
+      register: lista_buzones
+      changed_when: false
+
+    - name: Crear buzones
+      ansible.builtin.command: >
+        docker compose exec -T mailserver setup email add {{ item }}@{{ dominio }} {{ correo_password }}
+      args:
+        chdir: "{{ destino }}"
+      loop: "{{ buzones }}"
+      when: (item ~ '@' ~ dominio) not in lista_buzones.stdout
+      no_log: true
+
+    - name: Llave DKIM con selector {{ selector }}
+      ansible.builtin.command: >
+        docker compose exec -T mailserver setup config dkim keysize 2048 selector {{ selector }} domain {{ dominio }}
+      args:
+        chdir: "{{ destino }}"
+        creates: "{{ destino }}/data/config/opendkim/keys/{{ dominio }}/{{ selector }}.txt"
+      register: dkim_nueva
+
+    - name: Reiniciar el correo para cargar la llave DKIM nueva
+      ansible.builtin.command: docker compose restart mailserver
+      args:
+        chdir: "{{ destino }}"
+      when: dkim_nueva is changed
+
+    - name: Leer el registro DKIM público
+      ansible.builtin.slurp:
+        src: "{{ destino }}/data/config/opendkim/keys/{{ dominio }}/{{ selector }}.txt"
+      register: dkim_txt
+
+    - name: Guardar el valor DKIM para el DNS interno
+      ansible.builtin.set_fact:
+        dkim_valor: "{{ dkim_txt.content | b64decode | regex_findall('\"([^\"]*)\"') | join('') }}"

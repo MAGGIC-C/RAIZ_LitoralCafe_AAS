@@ -9,7 +9,7 @@ locals {
     hostname  = "ben-cor-srv01"
     ip        = "10.10.49.10"
     gateway   = "10.10.0.1"
-    memory_mb = 4096
+    memory_mb = 3072
     vcpu      = 2
     disk_gb   = 40
   }

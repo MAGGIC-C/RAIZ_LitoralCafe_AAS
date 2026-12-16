@@ -1,0 +1,141 @@
+---
+# U4: RAID1 por software + NAS (NFS para Linux, SMB para Windows) en BEN-COA.
+# Basado en el setup.sh de ben-coa-nas01 del equipo.
+- name: NAS con RAID1 en ben-coa-srv01
+  hosts: almacenamiento
+  become: true
+  vars:
+    raid_dev: /dev/md0
+    raid_discos: [/dev/vdb, /dev/vdc]
+    nas_mount: /srv/nas
+    nas_areas: [respaldos, ventas, exportacion, produccion]
+    nas_usuario: administrador
+    redes_nfs: [10.10.0.0/16, 10.20.0.0/16]
+  tasks:
+    - name: Paquetes de almacenamiento
+      ansible.builtin.apt:
+        name: [mdadm, samba, nfs-kernel-server, acl]
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: ¿Existe ya el arreglo?
+      ansible.builtin.command: mdadm --detail {{ raid_dev }}
+      register: raid_detalle
+      changed_when: false
+      failed_when: false
+
+    - name: Crear RAID1
+      ansible.builtin.command: >
+        mdadm --create {{ raid_dev }} --level=1 --raid-devices=2
+        {{ raid_discos | join(' ') }} --run --metadata=1.2
+      when: raid_detalle.rc != 0
+
+    - name: Guardar la configuración del arreglo
+      ansible.builtin.shell: |
+        set -o pipefail
+        mdadm --detail --scan > /etc/mdadm/mdadm.conf
+        update-initramfs -u
+      args:
+        executable: /bin/bash
+      when: raid_detalle.rc != 0
+
+    - name: Sistema de archivos ext4
+      community.general.filesystem:
+        fstype: ext4
+        dev: "{{ raid_dev }}"
+
+    - name: Montar el arreglo
+      ansible.posix.mount:
+        path: "{{ nas_mount }}"
+        src: "{{ raid_dev }}"
+        fstype: ext4
+        opts: defaults,nofail
+        state: mounted
+
+    - name: Grupos por área
+      ansible.builtin.group:
+        name: "{{ item }}"
+      loop: "{{ nas_areas }}"
+
+    - name: Usuario técnico del NAS (sin shell)
+      ansible.builtin.user:
+        name: "{{ nas_usuario }}"
+        groups: "{{ nas_areas }}"
+        append: true
+        shell: /usr/sbin/nologin
+        create_home: false
+
+    - name: Carpetas por área (setgid, sin acceso para otros)
+      ansible.builtin.file:
+        path: "{{ nas_mount }}/{{ item }}"
+        state: directory
+        group: "{{ item }}"
+        mode: "2770"
+      loop: "{{ nas_areas }}"
+
+    - name: Exportaciones NFS
+      ansible.builtin.copy:
+        dest: /etc/exports
+        mode: "0644"
+        content: |
+          # Gestionado por Ansible
+          {% for area in nas_areas %}
+          {{ nas_mount }}/{{ area }} {% for red in redes_nfs %}{{ red }}(rw,sync,no_subtree_check,no_root_squash) {% endfor %}
+
+          {% endfor %}
+      notify: Recargar NFS
+
+    - name: Configuración de Samba
+      ansible.builtin.template:
+        src: ../almacenamiento/smb.conf.j2
+        dest: /etc/samba/smb.conf
+        mode: "0644"
+      notify: Reiniciar Samba
+
+    - name: Servicios activos
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        enabled: true
+        state: started
+      loop: [nfs-server, smbd]
+
+    - name: ¿Existe el usuario de Samba?
+      ansible.builtin.command: pdbedit -u {{ nas_usuario }}
+      register: smb_usuario
+      changed_when: false
+      failed_when: false
+
+    - name: Alta del usuario de Samba
+      ansible.builtin.shell: printf '%s\n%s\n' "$PW" "$PW" | smbpasswd -a -s {{ nas_usuario }}
+      environment:
+        PW: "{{ samba_password }}"
+      when: smb_usuario.rc != 0
+      no_log: true
+
+  handlers:
+    - name: Recargar NFS
+      ansible.builtin.command: exportfs -ra
+      changed_when: true
+
+    - name: Reiniciar Samba
+      ansible.builtin.systemd:
+        name: smbd
+        state: restarted
+
+- name: Cliente Linux del NAS (hq-xal-srv01)
+  hosts: idp
+  become: true
+  tasks:
+    - name: Cliente NFS
+      ansible.builtin.apt:
+        name: nfs-common
+        state: present
+
+    - name: Montar respaldos del NAS en /mnt/nas
+      ansible.posix.mount:
+        path: /mnt/nas
+        src: 10.10.17.10:/srv/nas/respaldos
+        fstype: nfs
+        opts: defaults,_netdev
+        state: mounted

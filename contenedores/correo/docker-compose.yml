@@ -1,0 +1,32 @@
+# Correo en ben-coa-srv01. Basado en el compose de ben-coa-mail01 del equipo.
+name: correo
+services:
+  mailserver:
+    image: ghcr.io/docker-mailserver/docker-mailserver:15
+    hostname: mail.lab.litoralcafe.mx
+    env_file: ./mailserver.env
+    # DNS interno (dnsmasq en hq-xal-srv01) para resolver SPF/DKIM/DMARC del dominio
+    dns: [10.10.1.10, 10.10.0.1]
+    ports: ["25:25", "143:143", "465:465", "587:587", "993:993"]
+    volumes:
+      - ./data/mail-data/:/var/mail/
+      - ./data/mail-state/:/var/mail-state/
+      - ./data/mail-logs/:/var/log/mail/
+      - ./data/config/:/tmp/docker-mailserver/
+      - ./certs/mail.crt:/etc/ssl/mail/mail.crt:ro
+      - ./certs/mail.key:/etc/ssl/mail/mail.key:ro
+      - /etc/localtime:/etc/localtime:ro
+    restart: unless-stopped
+    stop_grace_period: 1m
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/25'"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  snappymail:
+    image: djmaze/snappymail:latest
+    restart: unless-stopped
+    ports: ["8888:8888"]
+    volumes:
+      - ./data/snappymail/:/var/lib/snappymail/

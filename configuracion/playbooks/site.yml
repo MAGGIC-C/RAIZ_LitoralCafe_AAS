@@ -45,3 +45,15 @@
 
 - name: Proveedor de identidad
   ansible.builtin.import_playbook: identidad.yml
+
+- name: NAS con RAID (BEN-COA)
+  ansible.builtin.import_playbook: almacenamiento.yml
+
+- name: Correo (BEN-COA)
+  ansible.builtin.import_playbook: correo.yml
+
+- name: DNS interno con SPF, DKIM y DMARC
+  ansible.builtin.import_playbook: dns.yml
+
+- name: Monitoreo y alertas
+  ansible.builtin.import_playbook: monitoreo.yml

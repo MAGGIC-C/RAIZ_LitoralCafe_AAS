@@ -1,0 +1,283 @@
+---
+# U1: Zabbix 7.0 con autorregistro de todos los nodos y alertas por correo (U3).
+# Basado en el compose y el setup.sh de hq-xal-mon01 del equipo.
+- name: Servidor Zabbix en hq-xal-srv01
+  hosts: monitoreo
+  become: true
+  vars:
+    destino: /opt/raiz/monitoreo
+    origen: "{{ playbook_dir }}/../../contenedores/monitoreo"
+  tasks:
+    - name: Directorio del servicio
+      ansible.builtin.file:
+        path: "{{ destino }}"
+        state: directory
+        mode: "0755"
+
+    - name: Compose
+      ansible.builtin.copy:
+        src: "{{ origen }}/docker-compose.yml"
+        dest: "{{ destino }}/docker-compose.yml"
+        mode: "0644"
+
+    - name: Variables secretas
+      ansible.builtin.template:
+        src: "{{ origen }}/env.j2"
+        dest: "{{ destino }}/.env"
+        mode: "0600"
+      no_log: true
+
+    - name: Levantar contenedores
+      community.docker.docker_compose_v2:
+        project_src: "{{ destino }}"
+
+- name: Agente Zabbix en los nodos Debian (autorregistro activo)
+  hosts: debian
+  become: true
+  tasks:
+    - name: Instalar el agente
+      ansible.builtin.apt:
+        name: zabbix-agent
+        state: present
+
+    - name: Configurar el agente
+      ansible.builtin.lineinfile:
+        path: /etc/zabbix/zabbix_agentd.conf
+        regexp: "^#? ?{{ item.k }}="
+        line: "{{ item.k }}={{ item.v }}"
+      loop:
+        - { k: Server, v: "10.10.1.10,172.16.0.0/12" }
+        - { k: ServerActive, v: "10.10.1.10" }
+        - { k: Hostname, v: "{{ inventory_hostname }}" }
+        - { k: HostMetadata, v: "raiz-linux" }
+      notify: Reiniciar agente
+
+    - name: Agente activo
+      ansible.builtin.systemd:
+        name: zabbix-agent
+        enabled: true
+        state: started
+
+  handlers:
+    - name: Reiniciar agente
+      ansible.builtin.systemd:
+        name: zabbix-agent
+        state: restarted
+
+- name: Agente Zabbix en Windows Server 2025
+  hosts: windows
+  gather_facts: false
+  vars:
+    zbx_version: "7.0.6"
+  tasks:
+    - name: Instalar el agente (MSI oficial)
+      ansible.windows.win_package:
+        path: "https://cdn.zabbix.com/zabbix/binaries/stable/7.0/{{ zbx_version }}/zabbix_agent-{{ zbx_version }}-windows-amd64-openssl.msi"
+        product_id: auto
+        creates_service: Zabbix Agent
+        arguments: >-
+          SERVER=10.10.1.10 SERVERACTIVE=10.10.1.10
+          HOSTNAME={{ inventory_hostname }} HOSTMETADATA=raiz-windows
+        state: present
+
+    - name: Servicio del agente
+      ansible.windows.win_service:
+        name: Zabbix Agent
+        start_mode: auto
+        state: started
+
+- name: Configurar Zabbix por API (contraseña, autorregistro, alertas por correo)
+  hosts: monitoreo
+  gather_facts: false
+  vars:
+    api: http://127.0.0.1:8080/api_jsonrpc.php
+    grupo: Sedes RAIZ
+    reglas:
+      - { nombre: "Autorregistro Linux", meta: raiz-linux, plantilla: "Linux by Zabbix agent active" }
+      - { nombre: "Autorregistro Windows", meta: raiz-windows, plantilla: "Windows by Zabbix agent active" }
+  tasks:
+    - name: Esperar la API
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        body: { jsonrpc: "2.0", method: apiinfo.version, params: {}, id: 1 }
+      register: r
+      until: r.status == 200 and r.json.result is defined
+      retries: 60
+      delay: 5
+
+    - name: Entrar con la contraseña del Vault
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        body: { jsonrpc: "2.0", method: user.login, id: 1, params: { username: Admin, password: "{{ zbx_admin_password }}" } }
+      register: login
+      no_log: true
+
+    - name: Primera vez - entrar con la contraseña de fábrica y cambiarla
+      when: login.json.result is not defined
+      no_log: true
+      block:
+        - name: Login de fábrica
+          ansible.builtin.uri:
+            url: "{{ api }}"
+            method: POST
+            body_format: json
+            body: { jsonrpc: "2.0", method: user.login, id: 1, params: { username: Admin, password: zabbix } }
+          register: login0
+
+        - name: Cambiar contraseña de Admin
+          ansible.builtin.uri:
+            url: "{{ api }}"
+            method: POST
+            body_format: json
+            headers: { Authorization: "Bearer {{ login0.json.result }}" }
+            body: { jsonrpc: "2.0", method: user.update, id: 1, params: { userid: "1", current_passwd: zabbix, passwd: "{{ zbx_admin_password }}" } }
+          changed_when: true
+
+        - name: Login con la nueva contraseña
+          ansible.builtin.uri:
+            url: "{{ api }}"
+            method: POST
+            body_format: json
+            body: { jsonrpc: "2.0", method: user.login, id: 1, params: { username: Admin, password: "{{ zbx_admin_password }}" } }
+          register: login
+
+    - name: Token de la sesión
+      ansible.builtin.set_fact:
+        token: "{{ login.json.result }}"
+      no_log: true
+
+    - name: Grupo de hosts
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        headers: { Authorization: "Bearer {{ token }}" }
+        body: { jsonrpc: "2.0", method: hostgroup.get, id: 1, params: { filter: { name: ["{{ grupo }}"] } } }
+      register: hg
+
+    - name: Crear grupo de hosts
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        headers: { Authorization: "Bearer {{ token }}" }
+        body: { jsonrpc: "2.0", method: hostgroup.create, id: 1, params: { name: "{{ grupo }}" } }
+      when: hg.json.result | length == 0
+      register: hg_nuevo
+      changed_when: true
+
+    - name: ID del grupo
+      ansible.builtin.set_fact:
+        grupo_id: "{{ hg_nuevo.json.result.groupids[0] if hg.json.result | length == 0 else hg.json.result[0].groupid }}"
+
+    - name: Plantillas
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        headers: { Authorization: "Bearer {{ token }}" }
+        body: { jsonrpc: "2.0", method: template.get, id: 1, params: { output: [templateid, host], filter: { host: "{{ reglas | map(attribute='plantilla') | list }}" } } }
+      register: plantillas
+
+    - name: Acciones de autorregistro existentes
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        headers: { Authorization: "Bearer {{ token }}" }
+        body: { jsonrpc: "2.0", method: action.get, id: 1, params: { output: [name], filter: { eventsource: 2 } } }
+      register: acciones
+
+    - name: Crear acciones de autorregistro
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        headers: { Authorization: "Bearer {{ token }}" }
+        body:
+          jsonrpc: "2.0"
+          method: action.create
+          id: 1
+          params:
+            name: "{{ item.nombre }}"
+            eventsource: 2
+            filter: { evaltype: 0, conditions: [{ conditiontype: 24, operator: 2, value: "{{ item.meta }}" }] }
+            operations:
+              - { operationtype: 2 }
+              - { operationtype: 4, opgroup: [{ groupid: "{{ grupo_id }}" }] }
+              - operationtype: 6
+                optemplate: [{ templateid: "{{ (plantillas.json.result | selectattr('host', 'equalto', item.plantilla) | first).templateid }}" }]
+      loop: "{{ reglas }}"
+      when: item.nombre not in (acciones.json.result | map(attribute='name') | list)
+      changed_when: true
+
+    - name: Tipo de medio Email
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        headers: { Authorization: "Bearer {{ token }}" }
+        body: { jsonrpc: "2.0", method: mediatype.get, id: 1, params: { output: [mediatypeid], filter: { name: Email } } }
+      register: mt
+
+    - name: Email por el servidor de correo de BEN-COA (587 + STARTTLS)
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        headers: { Authorization: "Bearer {{ token }}" }
+        body:
+          jsonrpc: "2.0"
+          method: mediatype.update
+          id: 1
+          params:
+            mediatypeid: "{{ mt.json.result[0].mediatypeid }}"
+            status: 0
+            smtp_server: 10.10.17.10
+            smtp_port: 587
+            smtp_helo: hq-xal-srv01.lab.litoralcafe.mx
+            smtp_email: alertas@lab.litoralcafe.mx
+            smtp_security: 1
+            smtp_verify_peer: 0
+            smtp_verify_host: 0
+            smtp_authentication: 1
+            username: alertas@lab.litoralcafe.mx
+            passwd: "{{ correo_password }}"
+      no_log: true
+
+    - name: Admin recibe alertas en alertas@lab.litoralcafe.mx
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        headers: { Authorization: "Bearer {{ token }}" }
+        body:
+          jsonrpc: "2.0"
+          method: user.update
+          id: 1
+          params:
+            userid: "1"
+            medias: [{ mediatypeid: "{{ mt.json.result[0].mediatypeid }}", sendto: [alertas@lab.litoralcafe.mx], active: 0, severity: 63, period: "1-7,00:00-24:00" }]
+
+    - name: Acción de notificación de problemas
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        headers: { Authorization: "Bearer {{ token }}" }
+        body: { jsonrpc: "2.0", method: action.get, id: 1, params: { output: [actionid, status], filter: { name: "Report problems to Zabbix administrators" } } }
+      register: accion_alerta
+
+    - name: Activar la notificación por correo
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        headers: { Authorization: "Bearer {{ token }}" }
+        body: { jsonrpc: "2.0", method: action.update, id: 1, params: { actionid: "{{ accion_alerta.json.result[0].actionid }}", status: 0 } }
+      when: accion_alerta.json.result[0].status != "0"
+      changed_when: true

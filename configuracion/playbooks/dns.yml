@@ -1,0 +1,52 @@
+---
+# DNS interno de lab.litoralcafe.mx en hq-xal-srv01 (dnsmasq).
+# Publica A, MX y los registros SPF, DKIM y DMARC generados por correo.yml.
+- name: DNS interno con registros de correo
+  hosts: dns
+  become: true
+  vars:
+    dominio: lab.litoralcafe.mx
+    dkim: "{{ hostvars[groups['correo'][0]]['dkim_valor'] }}"
+    registros_a:
+      idp: 10.10.1.10
+      mon: 10.10.1.10
+      mail: 10.10.17.10
+      nas: 10.10.17.10
+      dc: 10.10.49.10
+  tasks:
+    - name: Instalar dnsmasq
+      ansible.builtin.apt:
+        name: dnsmasq
+        state: present
+
+    - name: Zona lab.litoralcafe.mx
+      ansible.builtin.copy:
+        dest: /etc/dnsmasq.d/raiz.conf
+        mode: "0644"
+        content: |
+          # Gestionado por Ansible (dns.yml)
+          listen-address=10.10.1.10
+          bind-interfaces
+          no-resolv
+          server=10.10.0.1
+          server=/ad.litoralcafe.mx/10.10.49.10
+          {% for nombre, ip in registros_a.items() %}
+          host-record={{ nombre }}.{{ dominio }},{{ ip }}
+          {% endfor %}
+          mx-host={{ dominio }},mail.{{ dominio }},10
+          txt-record={{ dominio }},"v=spf1 ip4:10.10.17.10 -all"
+          txt-record=_dmarc.{{ dominio }},"v=DMARC1; p=quarantine; rua=mailto:postmaster@{{ dominio }}"
+          txt-record=raiz2026._domainkey.{{ dominio }},"{{ dkim | batch(250) | map('join') | join('","') }}"
+      notify: Reiniciar dnsmasq
+
+    - name: dnsmasq activo
+      ansible.builtin.systemd:
+        name: dnsmasq
+        enabled: true
+        state: started
+
+  handlers:
+    - name: Reiniciar dnsmasq
+      ansible.builtin.systemd:
+        name: dnsmasq
+        state: restarted
