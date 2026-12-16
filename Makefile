@@ -37,7 +37,7 @@ VAULT_PASS_FILE ?= $(HOME)/.vault-pass
 # si no, se pide la contraseña interactivamente.
 ANSIBLE_VAULT_OPTS ?= $(shell test -f $(VAULT_PASS_FILE) && echo "--vault-password-file $(VAULT_PASS_FILE)" || echo "--ask-vault-pass")
 
-.PHONY: help all prepare init plan apply destroy validate check fmt ansible-ping clean respaldo-portal restaurar-portal respaldos-blob
+.PHONY: help all prepare init plan apply destroy validate check fmt ansible-ping clean respaldo-portal restaurar-portal respaldos-blob carga
 
 help: ## Muestra esta ayuda
 	@echo "Proyecto RAÍZ — objetivos disponibles:"
@@ -97,6 +97,16 @@ respaldos-blob: ## Lista los respaldos del portal en Azure Blob
 
 restaurar-portal: ## Restaura la base del portal desde el NAS (ARCHIVO=... opcional)
 	ansible-playbook -i $(ANSIBLE_DIR)/inventories/hosts.ini $(ANSIBLE_DIR)/playbooks/restaurar-portal.yml $(ANSIBLE_VAULT_OPTS)
+
+carga: ## Prueba de carga del portal con k6 (URL=... LOTE=... opcionales)
+	@mkdir -p pruebas/resultados
+	@URL=$${URL:-https://$$(tofu -chdir=$(AZURE_DIR) output -raw fqdn)}; F=$$(date +%Y%m%d-%H%M); \
+	echo "==> Carga contra $$URL — inicio $$(date +%H:%M:%S) (anota la hora para Zabbix)"; \
+	docker run --rm -u $$(id -u):$$(id -g) -v $$PWD/pruebas:/pruebas \
+		-e URL=$$URL -e LOTE=$${LOTE:-LOTE-001} \
+		-e K6_WEB_DASHBOARD=true -e K6_WEB_DASHBOARD_EXPORT=/pruebas/resultados/reporte-$$F.html \
+		grafana/k6 run --summary-export /pruebas/resultados/resumen-$$F.json /pruebas/carga/portal.js; \
+	echo "==> Fin $$(date +%H:%M:%S). Reporte: pruebas/resultados/reporte-$$F.html"
 
 destroy: ## Destruye toda la infraestructura (pide confirmación; FORCE=1 la omite)
 	@if [ "$(FORCE)" != "1" ]; then \

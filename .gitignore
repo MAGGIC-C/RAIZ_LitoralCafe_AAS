@@ -42,3 +42,6 @@ provider-src/
 
 # Backups locales
 *.backup
+
+# Resultados de pruebas de carga
+pruebas/resultados/
