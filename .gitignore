@@ -15,8 +15,7 @@
 
 # Ansible Vault descifrado / credenciales
 vault.yml
-!group_vars/all/vault.yml
-*.vault-pass
+!configuracion/inventories/group_vars/all/vault.yml*.vault-pass
 vault-password*
 
 # Logs y temporales
