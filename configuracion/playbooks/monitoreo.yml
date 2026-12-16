@@ -483,18 +483,31 @@
       when: actual | length == 0 or actual[0].value != item.valor
       changed_when: true
 
-    # AppXSvc arranca y se detiene solo en Windows Core: no es una falla
+    # AppXSvc arranca y se detiene solo en Windows Core: no es una falla.
+    # La macro vive en una plantilla anidada; se define en la plantilla
+    # principal (ligada al host), que tiene prioridad.
+    - name: Macro de servicios de Windows en todas las plantillas
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        headers: { Authorization: "Bearer {{ token }}" }
+        body: { jsonrpc: "2.0", method: usermacro.get, id: 1, params: { output: [hostmacroid, hostid, value], templated: true, filter: { macro: "{$SERVICE.NAME.NOT_MATCHES}" } } }
+      register: svc_macros
+
     - name: Excluir AppXSvc de la vigilancia de servicios de Windows
       ansible.builtin.uri:
         url: "{{ api }}"
         method: POST
         body_format: json
         headers: { Authorization: "Bearer {{ token }}" }
-        body: { jsonrpc: "2.0", method: usermacro.update, id: 1, params: { hostmacroid: "{{ m.hostmacroid }}", value: "{{ m.value | regex_replace('^\\^\\(\\?:', '^(?:AppXSvc|') }}" } }
+        body: "{{ {'jsonrpc': '2.0', 'id': 1, 'method': 'usermacro.update', 'params': {'hostmacroid': en_principal[0].hostmacroid, 'value': nuevo}} if en_principal | length > 0 else {'jsonrpc': '2.0', 'id': 1, 'method': 'usermacro.create', 'params': {'hostid': tid, 'macro': '{$SERVICE.NAME.NOT_MATCHES}', 'value': nuevo}} }}"
       vars:
         tid: "{{ (plantillas.json.result | selectattr('host', 'equalto', 'Windows by Zabbix agent active') | first).templateid }}"
-        m: "{{ macros.json.result | selectattr('hostid', 'equalto', tid) | selectattr('macro', 'equalto', '{$SERVICE.NAME.NOT_MATCHES}') | first }}"
-      when: "'AppXSvc' not in m.value"
+        en_principal: "{{ svc_macros.json.result | selectattr('hostid', 'equalto', tid) | list }}"
+        base: "{{ en_principal[0].value if en_principal | length > 0 else (svc_macros.json.result | map(attribute='value') | first | default('^$')) }}"
+        nuevo: "^AppXSvc$|{{ base }}"
+      when: "'AppXSvc' not in base"
       changed_when: true
 
     # ---------- Host "Servicios RAIZ": revisiones desde fuera ----------
