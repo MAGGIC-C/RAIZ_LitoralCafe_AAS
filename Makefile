@@ -78,7 +78,8 @@ check: ## Verifica estado sin aplicar cambios
 	cd $(AZURE_DIR)   && tofu plan -detailed-exitcode; echo "azure exit: $$?"
 
 ansible-ping: ## Prueba conectividad Ansible contra todos los hosts
-	ansible -i $(ANSIBLE_DIR)/inventories/hosts.ini all -m ping $(ANSIBLE_VAULT_OPTS)
+	ansible -i $(ANSIBLE_DIR)/inventories/hosts.ini debian -m ping $(ANSIBLE_VAULT_OPTS)
+	ansible -i $(ANSIBLE_DIR)/inventories/hosts.ini windows -m ansible.windows.win_ping $(ANSIBLE_VAULT_OPTS)
 
 clean: ## Limpia archivos temporales de OpenTofu
 	rm -rf $(LIBVIRT_DIR)/.terraform $(AZURE_DIR)/.terraform
