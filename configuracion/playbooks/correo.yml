@@ -37,9 +37,14 @@
       ansible.builtin.copy:
         dest: "{{ destino }}/data/snappymail/_data_/_default_/domains/{{ dominio }}.json"
         mode: "0644"
-        content: |
-          {"IMAP": {"Host": "mailserver", "Port": 993, "Secure": "SSL", "VerifyCertificate": false},
-           "SMTP": {"Host": "mailserver", "Port": 465, "Secure": "SSL", "VerifyCertificate": false}}
+        content: "{{ snappymail_dominio | to_nice_json }}"
+      vars:
+        ssl_lab: { verify_peer: false, verify_peer_name: false, allow_self_signed: true }
+        snappymail_dominio:
+          IMAP: { host: mailserver, port: 993, type: 1, timeout: 300, shortLogin: false, lowerLogin: true, sasl: [PLAIN, LOGIN], ssl: "{{ ssl_lab }}" }
+          SMTP: { host: mailserver, port: 465, type: 1, timeout: 60, shortLogin: false, lowerLogin: true, sasl: [PLAIN, LOGIN], ssl: "{{ ssl_lab }}", useAuth: true, setSender: false, usePhpMail: false }
+          Sieve: { host: mailserver, port: 4190, type: 0, timeout: 10, shortLogin: false, lowerLogin: true, sasl: [PLAIN, LOGIN], ssl: "{{ ssl_lab }}", enabled: false }
+          whiteList: ""
 
     # docker-mailserver se apaga si arranca sin buzones, así que se crean antes
     # de levantarlo. La contraseña se cifra en la VM (SHA512-CRYPT).

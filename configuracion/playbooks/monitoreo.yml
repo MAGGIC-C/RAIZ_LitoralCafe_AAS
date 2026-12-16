@@ -281,3 +281,24 @@
         body: { jsonrpc: "2.0", method: action.update, id: 1, params: { actionid: "{{ accion_alerta.json.result[0].actionid }}", status: 0 } }
       when: accion_alerta.json.result[0].status != "0"
       changed_when: true
+
+    # El host "Zabbix server" de fábrica busca un agente dentro del contenedor
+    # y siempre sale en rojo; la VM ya se monitorea como hq-xal-srv01.
+    - name: Host de fábrica "Zabbix server"
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        headers: { Authorization: "Bearer {{ token }}" }
+        body: { jsonrpc: "2.0", method: host.get, id: 1, params: { output: [hostid], filter: { host: ["Zabbix server"] } } }
+      register: host_fabrica
+
+    - name: Borrar el host de fábrica
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        headers: { Authorization: "Bearer {{ token }}" }
+        body: { jsonrpc: "2.0", method: host.delete, id: 1, params: ["{{ host_fabrica.json.result[0].hostid }}"] }
+      when: host_fabrica.json.result | length > 0
+      changed_when: true
