@@ -124,7 +124,8 @@
       - { plantilla: "Windows by Zabbix agent active", macro: "{$AGENT.NODATA_TIMEOUT}", valor: "2m" }
     # Revisiones desde fuera de cada servicio (detectan contenedores caídos)
     checks_tcp:
-      - { nombre: "Correo SMTP (ben-coa)", key: "net.tcp.service[smtp,10.10.17.10,25]" }
+      # 587 (envío autenticado): el 25 tiene postscreen, que saluda con "220-" a propósito
+      - { nombre: "Correo SMTP (ben-coa)", key: "net.tcp.service[smtp,10.10.17.10,587]" }
       - { nombre: "Correo IMAP (ben-coa)", key: "net.tcp.service[imap,10.10.17.10,143]" }
       - { nombre: "Webmail (ben-coa)", key: "net.tcp.service[http,10.10.17.10,8888]" }
       - { nombre: "NAS NFS (ben-coa)", key: "net.tcp.service[tcp,10.10.17.10,2049]" }
@@ -554,6 +555,44 @@
         hs_items: "{{ hs.json.result[0]['items'] | map(attribute='key_') | list }}"
         hs_triggers: "{{ hs.json.result[0].triggers | map(attribute='description') | list }}"
         hs_web: "{{ hs.json.result[0].httpTests | map(attribute='name') | list }}"
+
+    - name: Quitar revisiones que ya no están en checks_tcp
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        headers: { Authorization: "Bearer {{ token }}" }
+        body: { jsonrpc: "2.0", method: item.get, id: 1, params: { output: [itemid, key_], hostids: ["{{ hs_id }}"], search: { key_: net.tcp.service }, startSearch: true } }
+      register: hs_tcp
+
+    - name: Borrar revisiones obsoletas (sus alertas se borran con ellas)
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        headers: { Authorization: "Bearer {{ token }}" }
+        body: { jsonrpc: "2.0", method: item.delete, id: 1, params: "{{ obsoletos | map(attribute='itemid') | list }}" }
+      vars:
+        obsoletos: "{{ hs_tcp.json.result | rejectattr('key_', 'in', checks_tcp | map(attribute='key') | list) | list }}"
+      when: obsoletos | length > 0
+      register: borrados
+      changed_when: true
+
+    - name: Releer alertas tras la limpieza
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        headers: { Authorization: "Bearer {{ token }}" }
+        body: { jsonrpc: "2.0", method: host.get, id: 1, params: { output: [hostid], selectItems: [key_], selectTriggers: [description], filter: { host: [servicios-raiz] } } }
+      register: hs2
+      when: borrados is changed
+
+    - name: Actualizar la lista de revisiones y alertas
+      ansible.builtin.set_fact:
+        hs_items: "{{ hs2.json.result[0]['items'] | map(attribute='key_') | list }}"
+        hs_triggers: "{{ hs2.json.result[0].triggers | map(attribute='description') | list }}"
+      when: borrados is changed
 
     - name: Revisiones TCP de cada servicio (cada 30 s)
       ansible.builtin.uri:
