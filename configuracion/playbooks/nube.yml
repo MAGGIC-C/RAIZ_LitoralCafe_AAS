@@ -84,11 +84,21 @@
   hosts: nube
   gather_facts: false
   tasks:
+    # hq-xal está detrás de NAT y es quien inicia: se espera el primer handshake
+    - name: Esperar el handshake de WireGuard
+      ansible.builtin.command: wg show wg0 latest-handshakes
+      become: true
+      register: handshake
+      until: (handshake.stdout.split() | last | int) > 0
+      retries: 36
+      delay: 5
+      changed_when: false
+
     - name: Keycloak (hq-xal) y NAS (ben-coa) alcanzables por el túnel
       ansible.builtin.wait_for:
         host: "{{ item.h }}"
         port: "{{ item.p }}"
-        timeout: 60
+        timeout: 120
       loop:
         - { h: 10.10.1.10, p: 443 }
         - { h: 10.10.17.10, p: 2049 }
