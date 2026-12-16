@@ -1,0 +1,10 @@
+---
+# Datos de Azure leídos del estado de OpenTofu: nada fijo en el repo
+tofu_azure: "tofu -chdir={{ inventory_dir }}/../../aprovisionamiento/azure output -raw"
+ansible_host: "{{ lookup('pipe', tofu_azure ~ ' ip_publica') }}"
+portal_fqdn: "{{ lookup('pipe', tofu_azure ~ ' fqdn') }}"
+cuenta_respaldos: "{{ lookup('pipe', tofu_azure ~ ' cuenta_respaldos') }}"
+ansible_user: debian
+ansible_ssh_private_key_file: ~/.ssh/raiz_lab
+ansible_python_interpreter: /usr/bin/python3
+ansible_ssh_common_args: -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null

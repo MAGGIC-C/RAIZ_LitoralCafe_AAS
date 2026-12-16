@@ -1,0 +1,29 @@
+# Gestionado por Ansible (nube.yml). Las llaves privadas nunca salen de cada VM.
+{% if lado_nube %}
+[Interface]
+Address = 10.20.15.1/24
+ListenPort = 51820
+PostUp = wg set %i private-key /etc/wireguard/privatekey
+
+[Peer]
+# hq-xal-srv01 (on-premise, detrás de NAT: él inicia la conexión)
+PublicKey = {{ hostvars[par].wg_pub.stdout }}
+AllowedIPs = 10.20.15.2/32, 10.10.0.0/16
+{% else %}
+[Interface]
+Address = 10.20.15.2/24
+PostUp = wg set %i private-key /etc/wireguard/privatekey
+# Docker deja FORWARD en DROP: se permite el tráfico del túnel
+PostUp = iptables -I DOCKER-USER -i %i -j ACCEPT; iptables -I DOCKER-USER -o %i -j ACCEPT
+# Azure llega a la LAN con la IP de hq-xal (sin rutas extra en las sedes)
+PostUp = iptables -t nat -A POSTROUTING -s 10.20.0.0/16 ! -o %i -j MASQUERADE
+PostDown = iptables -D DOCKER-USER -i %i -j ACCEPT; iptables -D DOCKER-USER -o %i -j ACCEPT
+PostDown = iptables -t nat -D POSTROUTING -s 10.20.0.0/16 ! -o %i -j MASQUERADE
+
+[Peer]
+# nube-app01 (Azure)
+PublicKey = {{ hostvars[par].wg_pub.stdout }}
+Endpoint = {{ hostvars[par].ansible_host }}:51820
+AllowedIPs = 10.20.0.0/16
+PersistentKeepalive = 25
+{% endif %}

@@ -37,7 +37,7 @@ VAULT_PASS_FILE ?= $(HOME)/.vault-pass
 # si no, se pide la contraseña interactivamente.
 ANSIBLE_VAULT_OPTS ?= $(shell test -f $(VAULT_PASS_FILE) && echo "--vault-password-file $(VAULT_PASS_FILE)" || echo "--ask-vault-pass")
 
-.PHONY: help all prepare init plan apply destroy validate check fmt ansible-ping clean
+.PHONY: help all prepare init plan apply destroy validate check fmt ansible-ping clean respaldo-portal restaurar-portal
 
 help: ## Muestra esta ayuda
 	@echo "Proyecto RAÍZ — objetivos disponibles:"
@@ -82,6 +82,16 @@ apply: ## Crea toda la infraestructura (VM on-premise + Azure + Ansible)
 	else echo "==> Azure omitido (AZURE=0)"; fi
 	@echo "==> Configurando con Ansible..."
 	ansible-playbook -i $(ANSIBLE_DIR)/inventories/hosts.ini $(ANSIBLE_DIR)/playbooks/site.yml $(ANSIBLE_VAULT_OPTS)
+	@if [ "$(AZURE)" = "1" ]; then \
+		echo "==> Portal, VPN y respaldos en Azure..."; \
+		ansible-playbook -i $(ANSIBLE_DIR)/inventories/hosts.ini $(ANSIBLE_DIR)/playbooks/nube.yml $(ANSIBLE_VAULT_OPTS); \
+	fi
+
+respaldo-portal: ## Ejecuta un respaldo del portal ahora (NAS + Blob)
+	ansible -i $(ANSIBLE_DIR)/inventories/hosts.ini nube -b -m ansible.builtin.command -a /usr/local/bin/portal-backup.sh
+
+restaurar-portal: ## Restaura la base del portal desde el NAS (ARCHIVO=... opcional)
+	ansible-playbook -i $(ANSIBLE_DIR)/inventories/hosts.ini $(ANSIBLE_DIR)/playbooks/restaurar-portal.yml $(ANSIBLE_VAULT_OPTS)
 
 destroy: ## Destruye toda la infraestructura (pide confirmación; FORCE=1 la omite)
 	@if [ "$(FORCE)" != "1" ]; then \

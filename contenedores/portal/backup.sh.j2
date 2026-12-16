@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Respaldo del portal: pg_dump -> local -> NAS (NFS por el túnel) -> Azure Blob.
+# Basado en el backup.sh del equipo. Gestionado por Ansible.
+set -euo pipefail
+
+TS=$(date +%Y%m%d-%H%M%S)
+LOCAL=/var/backups/portal
+NAS=/mnt/nas/portal
+ARCHIVO="$LOCAL/portal-$TS.sql.gz"
+
+mkdir -p "$LOCAL"
+docker compose -f /opt/raiz/portal/docker-compose.yml exec -T db pg_dump -U portal --clean --if-exists portal | gzip > "$ARCHIVO"
+echo "local: $ARCHIVO"
+
+if mountpoint -q /mnt/nas; then
+  mkdir -p "$NAS"
+  cp "$ARCHIVO" "$NAS/"
+  echo "nas: $NAS/$(basename "$ARCHIVO")"
+else
+  echo "AVISO: NAS no montado, se omite" >&2
+fi
+
+# Identidad administrada de la VM: sin llaves en el repo ni en la VM
+RCLONE_CONFIG_BLOB_TYPE=azureblob \
+RCLONE_CONFIG_BLOB_ACCOUNT={{ cuenta_respaldos }} \
+RCLONE_CONFIG_BLOB_USE_MSI=true \
+  rclone copy "$ARCHIVO" blob:respaldos/portal/ --quiet
+echo "blob: {{ cuenta_respaldos }}/respaldos/portal/$(basename "$ARCHIVO")"
+
+find "$LOCAL" -name 'portal-*.sql.gz' -mtime +7 -delete

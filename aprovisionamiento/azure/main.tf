@@ -101,6 +101,11 @@ resource "azurerm_linux_virtual_machine" "app" {
   admin_username      = "debian"
   tags                = var.etiquetas
 
+  # Identidad administrada: la VM sube respaldos al Blob sin llaves ni SAS
+  identity {
+    type = "SystemAssigned"
+  }
+
   disable_password_authentication = true
   network_interface_ids           = [azurerm_network_interface.app.id]
 
@@ -121,4 +126,31 @@ resource "azurerm_linux_virtual_machine" "app" {
     sku       = "13-gen2"
     version   = "latest"
   }
+}
+
+# ---------- Respaldos del portal en Blob Storage (U4) ----------
+data "azurerm_client_config" "actual" {}
+
+resource "azurerm_storage_account" "respaldos" {
+  # Nombre global único derivado de la suscripción (sin secretos en el repo)
+  name                            = "raize07resp${substr(sha1(data.azurerm_client_config.actual.subscription_id), 0, 8)}"
+  resource_group_name             = azurerm_resource_group.raiz.name
+  location                        = azurerm_resource_group.raiz.location
+  account_tier                    = "Standard"
+  account_replication_type        = "LRS"
+  min_tls_version                 = "TLS1_2"
+  allow_nested_items_to_be_public = false
+  tags                            = var.etiquetas
+}
+
+resource "azurerm_storage_container" "respaldos" {
+  name                  = "respaldos"
+  storage_account_id    = azurerm_storage_account.respaldos.id
+  container_access_type = "private"
+}
+
+resource "azurerm_role_assignment" "vm_respaldos" {
+  scope                = azurerm_storage_account.respaldos.id
+  role_definition_name = "Storage Blob Data Contributor"
+  principal_id         = azurerm_linux_virtual_machine.app.identity[0].principal_id
 }

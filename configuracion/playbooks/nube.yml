@@ -1,0 +1,248 @@
+---
+# U7: portal de trazabilidad en Azure, VPN sitio-a-nube con WireGuard,
+# respaldo automático (NAS + Blob) y monitoreo de nube-app01.
+# Se ejecuta solo con AZURE=1 (Makefile).
+#
+#   nube-app01 (Azure)  wg0 10.20.15.1  <== UDP 51820 ==>  hq-xal-srv01  wg0 10.20.15.2
+#   hq-xal enmascara el tráfico de 10.20.0.0/16 hacia la LAN 10.10.0.0/16.
+
+- name: Preparar nube-app01
+  hosts: nube
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Esperar SSH
+      ansible.builtin.wait_for_connection:
+        timeout: 300
+
+    - name: Esperar a que cloud-init termine
+      ansible.builtin.command: cloud-init status --wait
+      changed_when: false
+      failed_when: false
+
+    - name: Paquetes
+      ansible.builtin.apt:
+        name: [docker.io, docker-cli, docker-compose, wireguard-tools, nfs-common, rclone, zabbix-agent]
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+- name: Llaves de WireGuard en ambos extremos
+  hosts: nube:vpn
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Paquete
+      ansible.builtin.apt:
+        name: wireguard-tools
+        state: present
+
+    - name: Generar llave privada (solo si no existe)
+      ansible.builtin.shell: umask 077 && wg genkey > /etc/wireguard/privatekey
+      args:
+        creates: /etc/wireguard/privatekey
+
+    - name: Llave pública
+      ansible.builtin.shell: wg pubkey < /etc/wireguard/privatekey
+      register: wg_pub
+      changed_when: false
+
+- name: Túnel WireGuard
+  hosts: nube:vpn
+  become: true
+  gather_facts: false
+  vars:
+    lado_nube: "{{ inventory_hostname in groups['nube'] }}"
+    par: "{{ groups['vpn'][0] if lado_nube else groups['nube'][0] }}"
+  tasks:
+    - name: Reenvío de paquetes
+      ansible.posix.sysctl:
+        name: net.ipv4.ip_forward
+        value: "1"
+        sysctl_set: true
+
+    - name: wg0.conf
+      ansible.builtin.template:
+        src: ../wireguard/wg0.conf.j2
+        dest: /etc/wireguard/wg0.conf
+        mode: "0600"
+      notify: Reiniciar WireGuard
+
+    - name: Túnel activo
+      ansible.builtin.systemd:
+        name: wg-quick@wg0
+        enabled: true
+        state: started
+
+  handlers:
+    - name: Reiniciar WireGuard
+      ansible.builtin.systemd:
+        name: wg-quick@wg0
+        state: restarted
+
+- name: Comprobar el túnel desde Azure
+  hosts: nube
+  gather_facts: false
+  tasks:
+    - name: Keycloak (hq-xal) y NAS (ben-coa) alcanzables por el túnel
+      ansible.builtin.wait_for:
+        host: "{{ item.h }}"
+        port: "{{ item.p }}"
+        timeout: 60
+      loop:
+        - { h: 10.10.1.10, p: 443 }
+        - { h: 10.10.17.10, p: 2049 }
+
+- name: CA interna de Caddy (firma idp.lab.litoralcafe.mx)
+  hosts: idp
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Leer el certificado raíz
+      ansible.builtin.command: docker compose exec -T proxy cat /data/caddy/pki/authorities/local/root.crt
+      args:
+        chdir: /opt/raiz/identidad
+      register: idp_ca
+      changed_when: false
+
+- name: Portal de trazabilidad
+  hosts: nube
+  become: true
+  gather_facts: false
+  vars:
+    destino: /opt/raiz/portal
+    origen: "{{ playbook_dir }}/../../contenedores/portal"
+  tasks:
+    - name: Directorio del servicio
+      ansible.builtin.file:
+        path: "{{ destino }}"
+        state: directory
+        mode: "0755"
+
+    - name: Código de la aplicación
+      ansible.builtin.copy:
+        src: "{{ origen }}/{{ item }}"
+        dest: "{{ destino }}/{{ item }}"
+        mode: "0644"
+      loop: [docker-compose.yml, Caddyfile, app/]
+      register: codigo
+
+    - name: CA del IdP
+      ansible.builtin.copy:
+        dest: "{{ destino }}/ca-idp.crt"
+        content: "{{ hostvars[groups['idp'][0]].idp_ca.stdout }}\n"
+        mode: "0644"
+
+    - name: Variables secretas
+      ansible.builtin.template:
+        src: "{{ origen }}/env.j2"
+        dest: "{{ destino }}/.env"
+        mode: "0600"
+      no_log: true
+
+    - name: Levantar el portal
+      community.docker.docker_compose_v2:
+        project_src: "{{ destino }}"
+        # Reconstruye la imagen solo si cambió el código (idempotencia)
+        build: "{{ 'always' if codigo is changed else 'policy' }}"
+        wait: true
+        wait_timeout: 300
+
+    - name: HTTPS público responde
+      ansible.builtin.uri:
+        url: "https://{{ portal_fqdn }}/health"
+      register: salud
+      until: salud.status == 200
+      retries: 30
+      delay: 10
+      delegate_to: localhost
+      become: false
+
+- name: Respaldo automático del portal
+  hosts: nube
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Montar el NAS de BEN-COA por el túnel
+      ansible.posix.mount:
+        path: /mnt/nas
+        src: 10.10.17.10:/srv/nas/respaldos
+        fstype: nfs
+        opts: defaults,_netdev,soft,timeo=50
+        state: mounted
+
+    - name: Script de respaldo
+      ansible.builtin.template:
+        src: ../../contenedores/portal/backup.sh.j2
+        dest: /usr/local/bin/portal-backup.sh
+        mode: "0755"
+
+    - name: Servicio y timer (cada 6 h)
+      ansible.builtin.copy:
+        dest: "/etc/systemd/system/{{ item.n }}"
+        mode: "0644"
+        content: "{{ item.c }}"
+      loop:
+        - n: portal-backup.service
+          c: |
+            [Unit]
+            Description=Respaldo del portal de trazabilidad
+            After=docker.service
+            [Service]
+            Type=oneshot
+            ExecStart=/usr/local/bin/portal-backup.sh
+        - n: portal-backup.timer
+          c: |
+            [Unit]
+            Description=Respaldo del portal cada 6 horas
+            [Timer]
+            OnCalendar=*-*-* 00/6:00:00
+            Persistent=true
+            [Install]
+            WantedBy=timers.target
+      register: unidades
+
+    - name: Activar el timer
+      ansible.builtin.systemd:
+        name: portal-backup.timer
+        enabled: true
+        state: started
+        daemon_reload: "{{ unidades is changed }}"
+
+    # El permiso de la identidad administrada en Azure tarda unos minutos en propagarse
+    - name: Primer respaldo (solo al crear el servicio)
+      ansible.builtin.command: /usr/local/bin/portal-backup.sh
+      when: unidades is changed
+      register: primer_respaldo
+      until: primer_respaldo.rc == 0
+      retries: 10
+      delay: 30
+
+- name: Agente Zabbix en nube-app01 (por el túnel)
+  hosts: nube
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Configurar el agente
+      ansible.builtin.lineinfile:
+        path: /etc/zabbix/zabbix_agentd.conf
+        regexp: "^#? ?{{ item.k }}="
+        line: "{{ item.k }}={{ item.v }}"
+      loop:
+        - { k: Server, v: "10.10.1.10,10.20.15.2" }
+        - { k: ServerActive, v: "10.10.1.10" }
+        - { k: Hostname, v: nube-app01 }
+        - { k: HostMetadata, v: raiz-linux }
+      notify: Reiniciar agente
+
+    - name: Agente activo
+      ansible.builtin.systemd:
+        name: zabbix-agent
+        enabled: true
+        state: started
+
+  handlers:
+    - name: Reiniciar agente
+      ansible.builtin.systemd:
+        name: zabbix-agent
+        state: restarted

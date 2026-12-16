@@ -1,0 +1,4 @@
+# HTTPS público automático (Let's Encrypt, con ZeroSSL de respaldo)
+{$PORTAL_FQDN} {
+	reverse_proxy app:8000
+}

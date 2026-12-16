@@ -1,0 +1,40 @@
+---
+# Runbook: restaurar la base del portal desde el último respaldo del NAS.
+#   make restaurar-portal            (último respaldo)
+#   make restaurar-portal ARCHIVO=portal-20261216-120000.sql.gz
+- name: Restaurar la base del portal
+  hosts: nube
+  become: true
+  gather_facts: false
+  vars:
+    archivo: "{{ lookup('env', 'ARCHIVO') }}"
+  tasks:
+    - name: Respaldos disponibles en el NAS
+      ansible.builtin.find:
+        paths: /mnt/nas/portal
+        patterns: "portal-*.sql.gz"
+      register: respaldos
+
+    - name: Elegir el respaldo
+      ansible.builtin.set_fact:
+        elegido: "{{ '/mnt/nas/portal/' ~ archivo if archivo else (respaldos.files | sort(attribute='mtime') | last).path }}"
+
+    - name: Restaurar {{ elegido }}
+      ansible.builtin.shell: |
+        set -o pipefail
+        gunzip -c {{ elegido }} | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U portal -d portal
+      args:
+        chdir: /opt/raiz/portal
+        executable: /bin/bash
+      changed_when: true
+
+    - name: Lotes después de restaurar
+      ansible.builtin.command: docker compose exec -T db psql -U portal -d portal -tAc "SELECT count(*) FROM lotes"
+      args:
+        chdir: /opt/raiz/portal
+      register: conteo
+      changed_when: false
+
+    - name: Resultado
+      ansible.builtin.debug:
+        msg: "Restaurado {{ elegido }} — lotes en la base: {{ conteo.stdout }}"

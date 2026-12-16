@@ -81,7 +81,7 @@
         content: |
           # Gestionado por Ansible
           {% for area in nas_areas %}
-          {{ nas_mount }}/{{ area }} {% for red in redes_nfs %}{{ red }}(rw,sync,no_subtree_check,no_root_squash) {% endfor %}
+          {{ nas_mount }}/{{ area }} {% for red in redes_nfs %}{{ red }}(rw,sync,no_subtree_check,no_root_squash,insecure) {% endfor %}
 
           {% endfor %}
       notify: Recargar NFS
