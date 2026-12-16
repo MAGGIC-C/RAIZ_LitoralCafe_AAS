@@ -143,11 +143,12 @@
             method: POST
             body_format: json
             body: { jsonrpc: "2.0", method: user.login, id: 1, params: { username: Admin, password: "{{ zbx_admin_password }}" } }
-          register: login
+          register: login_nuevo
 
+    # Una tarea saltada también sobrescribe su "register", por eso son dos nombres
     - name: Token de la sesión
       ansible.builtin.set_fact:
-        token: "{{ login.json.result }}"
+        token: "{{ login.json.result if login.json.result is defined else login_nuevo.json.result }}"
       no_log: true
 
     - name: Grupo de hosts
