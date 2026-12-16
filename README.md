@@ -22,13 +22,16 @@ red única `raiz-lan`, WinRM, SSH, Active Directory (`ad.litoralcafe.mx`, NetBIO
 4. **Archivos que NO están en Git** (se entregan con el proyecto o se obtienen aparte):
    - `/var/lib/libvirt/images/windows-server-2025-base.qcow2`
      (instalación limpia de Windows Server 2025 Core con IP, WinRM y SSH; sin AD).
+     Procedimiento: `scripts/imagen-windows/README.md`.
    - `/var/lib/libvirt/images/WindowsServer2025.iso`
      (Microsoft Evaluation Center, evaluación de 180 días).
 5. **Contraseña del vault** (Ansible Vault) entregada por canal seguro.
    - Guardarla en `~/.vault-pass`, o
    - ejecutar `make apply` y escribirla cuando la pida (`--ask-vault-pass`).
-6. **`make init && make apply`**.
-7. Para destruir todo: **`make destroy FORCE=1`**.
+6. **Azure** (solo para la parte de nube): `az login` con la cuenta educativa; la región es `westus2`.
+   Sin Azure, usa `make apply AZURE=0` y solo se crea el laboratorio local.
+7. **`make init && make apply`**.
+8. Para destruir todo: **`make destroy FORCE=1`**.
 
 > **Nota:** `make apply` tarda ~10–20 min porque `ad.yml` promueve el dominio
 > `ad.litoralcafe.mx` desde cero. Una segunda corrida de `site.yml` debe dar
@@ -57,8 +60,8 @@ make plan
 # Crear toda la infraestructura on-premise + configurar con Ansible
 make apply
 
-# Solo libvirt (si separas por bloques más adelante)
-# make apply-libvirt
+# Solo el laboratorio local, sin crear nada en Azure
+make apply AZURE=0
 
 # Validar sintaxis de OpenTofu/Ansible/Compose
 make validate
@@ -69,12 +72,15 @@ make ansible-ping
 # Destruir toda la infraestructura (pide confirmación; FORCE=1 la omite)
 make destroy
 make destroy FORCE=1
+```
 
-## Estructura del Repositorio por si te pierdes
+## Estructura del repositorio
+
+```text
 RAIZ_LitoralCafe_AAS/
 ├── aprovisionamiento/
 │   ├── libvirt/          # OpenTofu: red raiz-lan, 3 VM Debian, Windows
-│   └── azure/            # OpenTofu: nube (pendiente)
+│   └── azure/            # OpenTofu: VM nube-app01 (westus2)
 ├── configuracion/
 │   ├── inventories/
 │   │   ├── hosts.ini
@@ -90,6 +96,9 @@ RAIZ_LitoralCafe_AAS/
 ├── docs/                 # ADR, diagramas (pendiente de poblar)
 ├── pruebas/              # pruebas de carga (pendiente)
 ├── scripts/
-│   └── preparar-anfitrion.sh
+│   ├── preparar-anfitrion.sh
+│   ├── hooks/pre-commit        # anti-secretos (git config core.hooksPath scripts/hooks)
+│   └── imagen-windows/         # cómo se construye la base de Windows
 ├── Makefile
 └── README.md
+```
