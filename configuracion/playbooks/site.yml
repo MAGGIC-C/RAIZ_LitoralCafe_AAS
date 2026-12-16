@@ -3,6 +3,7 @@
   hosts: debian
   become: true
   gather_facts: false
+
   tasks:
     - name: Esperar a que la VM acepte conexión SSH
       ansible.builtin.wait_for_connection:
@@ -32,4 +33,5 @@
         group: root
         mode: "0644"
 
-    - import_playbook: ad.yml
+# import_playbook va fuera de tasks y al mismo nivel que el play anterior
+- import_playbook: ad.yml

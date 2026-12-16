@@ -21,3 +21,9 @@ variable "imagen_base_windows" {
   type        = string
   default     = "/var/lib/libvirt/images/windows-server-2025-base.qcow2"
 }
+
+variable "imagen_iso_windows" {
+  description = "Ruta del ISO de Windows Server 2025 para instalación inicial"
+  type        = string
+  default     = "/var/lib/libvirt/images/WindowsServer2025.iso"
+}

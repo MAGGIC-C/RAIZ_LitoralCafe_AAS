@@ -19,6 +19,13 @@ BACKEND_KEY ?= raiz.tfstate
 # Backend local por defecto si no se define uno remoto
 BACKEND_OPTS ?=
 
+# Archivo de contraseña del vault (fuera del repo)
+VAULT_PASS_FILE ?= $(HOME)/.vault-pass
+
+# Opciones de Ansible: si existe el archivo de vault, se usa;
+# si no, se pide la contraseña interactivamente.
+ANSIBLE_VAULT_OPTS ?= $(shell test -f $(VAULT_PASS_FILE) && echo "--vault-password-file $(VAULT_PASS_FILE)" || echo "--ask-vault-pass")
+
 .PHONY: help prepare init plan apply destroy validate check fmt ansible-deps ansible-ping clean
 
 help: ## Muestra esta ayuda
@@ -33,7 +40,6 @@ init: ## Inicializa OpenTofu (libvirt + azure) y descarga providers
 	cd $(LIBVIRT_DIR) && tofu init $(BACKEND_OPTS)
 	cd $(AZURE_DIR)   && tofu init $(BACKEND_OPTS)
 	ansible-galaxy collection install -r $(ANSIBLE_DIR)/requirements.yml
-
 
 fmt: ## Formatea archivos .tf
 	cd $(LIBVIRT_DIR) && tofu fmt -recursive
@@ -51,13 +57,13 @@ plan: ## Muestra el plan de OpenTofu (no crea nada)
 	cd $(LIBVIRT_DIR) && tofu plan
 	cd $(AZURE_DIR)   && tofu plan
 
-apply: ## Crea toda la infraestructura (VM on-premise + Azure)
+apply: ## Crea toda la infraestructura (VM on-premise + Azure + Ansible)
 	@echo "==> Aprovisionando libvirt (VM on-premise)..."
 	cd $(LIBVIRT_DIR) && tofu apply -auto-approve
 	@echo "==> Aprovisionando Azure..."
 	cd $(AZURE_DIR) && tofu apply -auto-approve
 	@echo "==> Configurando con Ansible..."
-	ansible-playbook -i $(ANSIBLE_DIR)/inventories/hosts.ini $(ANSIBLE_DIR)/playbooks/site.yml
+	ansible-playbook -i $(ANSIBLE_DIR)/inventories/hosts.ini $(ANSIBLE_DIR)/playbooks/site.yml $(ANSIBLE_VAULT_OPTS)
 
 destroy: ## Destruye toda la infraestructura (pide confirmación; FORCE=1 la omite)
 	@if [ "$(FORCE)" != "1" ]; then \
@@ -72,7 +78,7 @@ check: ## Verifica estado sin aplicar cambios
 	cd $(AZURE_DIR)   && tofu plan -detailed-exitcode; echo "azure exit: $$?"
 
 ansible-ping: ## Prueba conectividad Ansible contra todos los hosts
-	ansible -i $(ANSIBLE_DIR)/inventories/hosts.ini all -m ping
+	ansible -i $(ANSIBLE_DIR)/inventories/hosts.ini all -m ping $(ANSIBLE_VAULT_OPTS)
 
 clean: ## Limpia archivos temporales de OpenTofu
 	rm -rf $(LIBVIRT_DIR)/.terraform $(AZURE_DIR)/.terraform

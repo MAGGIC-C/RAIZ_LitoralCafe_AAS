@@ -1,6 +1,6 @@
 # ============================================================
 # VM Windows Server 2025 — BEN-COR (Active Directory)
-# Instalación inicial con UEFI Secure Boot
+# Modo: clon desde imagen base (sin AD, ad.yml lo promueve)
 # ============================================================
 
 locals {
@@ -16,7 +16,7 @@ locals {
   }
 }
 
-# ---------- Disco de la VM ----------
+# ---------- Disco derivado desde la base ----------
 resource "libvirt_volume" "win_disk" {
   name     = "${local.win_vm.name}.qcow2"
   pool     = var.pool
@@ -29,13 +29,12 @@ resource "libvirt_volume" "win_disk" {
   }
 
   backing_store = {
-    path = var.imagen_base_windows
+    path   = "/var/lib/libvirt/images/windows-server-2025-base.qcow2"
     format = {
       type = "qcow2"
     }
   }
 }
-
 
 # ---------- Dominio (VM) ----------
 resource "libvirt_domain" "win" {
