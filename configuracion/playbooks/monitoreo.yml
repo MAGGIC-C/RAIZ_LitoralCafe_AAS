@@ -171,6 +171,7 @@
             body_format: json
             body: { jsonrpc: "2.0", method: user.login, id: 1, params: { username: Admin, password: zabbix } }
           register: login0
+          failed_when: "login0.json is not defined or 'error' in login0.json"
 
         - name: Cambiar contraseña de Admin
           ansible.builtin.uri:
@@ -180,6 +181,8 @@
             headers: { Authorization: "Bearer {{ login0.json.result }}" }
             body: { jsonrpc: "2.0", method: user.update, id: 1, params: { userid: "1", current_passwd: zabbix, passwd: "{{ zbx_admin_password }}" } }
           changed_when: true
+          register: api_r
+          failed_when: "api_r.json is not defined or 'error' in api_r.json"
 
         - name: Login con la nueva contraseña
           ansible.builtin.uri:
@@ -190,6 +193,8 @@
           register: login_nuevo
 
     # Una tarea saltada también sobrescribe su "register", por eso son dos nombres
+          failed_when: "login_nuevo.json is not defined or 'error' in login_nuevo.json"
+
     - name: Token de la sesión
       ansible.builtin.set_fact:
         token: "{{ login.json.result if login.json.result is defined else login_nuevo.json.result }}"
@@ -203,6 +208,7 @@
         headers: { Authorization: "Bearer {{ token }}" }
         body: { jsonrpc: "2.0", method: hostgroup.get, id: 1, params: { filter: { name: ["{{ grupo }}"] } } }
       register: hg
+      failed_when: "hg.json is not defined or 'error' in hg.json"
 
     - name: Crear grupo de hosts
       ansible.builtin.uri:
@@ -214,6 +220,7 @@
       when: hg.json.result | length == 0
       register: hg_nuevo
       changed_when: true
+      failed_when: "hg_nuevo.json is not defined or 'error' in hg_nuevo.json"
 
     - name: ID del grupo
       ansible.builtin.set_fact:
@@ -227,6 +234,7 @@
         headers: { Authorization: "Bearer {{ token }}" }
         body: { jsonrpc: "2.0", method: template.get, id: 1, params: { output: [templateid, host], filter: { host: "{{ reglas | map(attribute='plantilla') | list }}" } } }
       register: plantillas
+      failed_when: "plantillas.json is not defined or 'error' in plantillas.json"
 
     - name: Acciones de autorregistro existentes
       ansible.builtin.uri:
@@ -236,6 +244,7 @@
         headers: { Authorization: "Bearer {{ token }}" }
         body: { jsonrpc: "2.0", method: action.get, id: 1, params: { output: [name], filter: { eventsource: 2 } } }
       register: acciones
+      failed_when: "acciones.json is not defined or 'error' in acciones.json"
 
     - name: Crear acciones de autorregistro
       ansible.builtin.uri:
@@ -259,6 +268,8 @@
       loop: "{{ reglas }}"
       when: item.nombre not in (acciones.json.result | map(attribute='name') | list)
       changed_when: true
+      register: api_r
+      failed_when: "api_r.json is not defined or 'error' in api_r.json"
 
     - name: Tipo de medio Email
       ansible.builtin.uri:
@@ -268,6 +279,7 @@
         headers: { Authorization: "Bearer {{ token }}" }
         body: { jsonrpc: "2.0", method: mediatype.get, id: 1, params: { output: [mediatypeid], filter: { name: Email } } }
       register: mt
+      failed_when: "mt.json is not defined or 'error' in mt.json"
 
     - name: Email por el servidor de correo de BEN-COA (587 + STARTTLS)
       ansible.builtin.uri:
@@ -293,6 +305,8 @@
             username: alertas@lab.litoralcafe.mx
             passwd: "{{ correo_password }}"
       no_log: true
+      register: api_r
+      failed_when: "api_r.json is not defined or 'error' in api_r.json"
 
     - name: Admin recibe alertas en alertas@lab.litoralcafe.mx
       ansible.builtin.uri:
@@ -307,6 +321,8 @@
           params:
             userid: "1"
             medias: [{ mediatypeid: "{{ mt.json.result[0].mediatypeid }}", sendto: [alertas@lab.litoralcafe.mx], active: 0, severity: 63, period: "1-7,00:00-24:00" }]
+      register: api_r
+      failed_when: "api_r.json is not defined or 'error' in api_r.json"
 
     - name: Acción de notificación de problemas
       ansible.builtin.uri:
@@ -316,6 +332,7 @@
         headers: { Authorization: "Bearer {{ token }}" }
         body: { jsonrpc: "2.0", method: action.get, id: 1, params: { output: [actionid, status], filter: { name: "Report problems to Zabbix administrators" } } }
       register: accion_alerta
+      failed_when: "accion_alerta.json is not defined or 'error' in accion_alerta.json"
 
     - name: Activar la notificación por correo
       ansible.builtin.uri:
@@ -329,6 +346,9 @@
 
     # El host "Zabbix server" de fábrica busca un agente dentro del contenedor
     # y siempre sale en rojo; la VM ya se monitorea como hq-xal-srv01.
+      register: api_r
+      failed_when: "api_r.json is not defined or 'error' in api_r.json"
+
     - name: Host de fábrica "Zabbix server"
       ansible.builtin.uri:
         url: "{{ api }}"
@@ -337,6 +357,7 @@
         headers: { Authorization: "Bearer {{ token }}" }
         body: { jsonrpc: "2.0", method: host.get, id: 1, params: { output: [hostid], filter: { host: ["Zabbix server"] } } }
       register: host_fabrica
+      failed_when: "host_fabrica.json is not defined or 'error' in host_fabrica.json"
 
     - name: Borrar el host de fábrica
       ansible.builtin.uri:
@@ -349,6 +370,9 @@
       changed_when: true
 
     # ---------- SSO por SAML con Keycloak (mismo usuario que el portal) ----------
+      register: api_r
+      failed_when: "api_r.json is not defined or 'error' in api_r.json"
+
     - name: Usuarios de AD que entran a Zabbix por SSO
       ansible.builtin.uri:
         url: "{{ api }}"
@@ -359,6 +383,8 @@
       register: zbx_usuarios
 
     # rsolis es la Directora de TI (Ficha 4): rol Super admin. Su contraseña real vive en AD.
+      failed_when: "zbx_usuarios.json is not defined or 'error' in zbx_usuarios.json"
+
     - name: Crear rsolis en Zabbix
       ansible.builtin.uri:
         url: "{{ api }}"
@@ -379,6 +405,8 @@
       when: zbx_usuarios.json.result | length == 0
       changed_when: true
       no_log: true
+      register: api_r
+      failed_when: "api_r.json is not defined or 'error' in api_r.json"
 
     - name: Directorio SAML existente
       ansible.builtin.uri:
@@ -388,6 +416,7 @@
         headers: { Authorization: "Bearer {{ token }}" }
         body: { jsonrpc: "2.0", method: userdirectory.get, id: 1, params: { output: [userdirectoryid], filter: { idp_type: 2 } } }
       register: zbx_saml
+      failed_when: "zbx_saml.json is not defined or 'error' in zbx_saml.json"
 
     - name: Crear el directorio SAML (Keycloak, realm litoralcafe)
       ansible.builtin.uri:
@@ -415,6 +444,8 @@
             sign_logout_responses: 0
       when: zbx_saml.json.result | length == 0
       changed_when: true
+      register: api_r
+      failed_when: "api_r.json is not defined or 'error' in api_r.json"
 
     - name: Estado de la autenticación
       ansible.builtin.uri:
@@ -424,6 +455,7 @@
         headers: { Authorization: "Bearer {{ token }}" }
         body: { jsonrpc: "2.0", method: authentication.get, id: 1, params: { output: [saml_auth_enabled] } }
       register: zbx_auth
+      failed_when: "zbx_auth.json is not defined or 'error' in zbx_auth.json"
 
     - name: Activar el inicio de sesión SAML
       ansible.builtin.uri:
@@ -434,6 +466,8 @@
         body: { jsonrpc: "2.0", method: authentication.update, id: 1, params: { saml_auth_enabled: 1 } }
       when: zbx_auth.json.result.saml_auth_enabled | string != "1"
       changed_when: true
+      register: api_r
+      failed_when: "api_r.json is not defined or 'error' in api_r.json"
 
     - name: Correo de rsolis para las alertas (también recibe las del grupo de administradores)
       ansible.builtin.uri:
@@ -443,6 +477,7 @@
         headers: { Authorization: "Bearer {{ token }}" }
         body: { jsonrpc: "2.0", method: user.get, id: 1, params: { output: [userid], selectMedias: [sendto], filter: { username: [rsolis] } } }
       register: zbx_rsolis
+      failed_when: "zbx_rsolis.json is not defined or 'error' in zbx_rsolis.json"
 
     - name: Asignar el buzón de alertas a rsolis
       ansible.builtin.uri:
@@ -461,14 +496,18 @@
       changed_when: true
 
     # ---------- Macros de plantilla ----------
+      register: api_r
+      failed_when: "api_r.json is not defined or 'error' in api_r.json"
+
     - name: Macros actuales de las plantillas
       ansible.builtin.uri:
         url: "{{ api }}"
         method: POST
         body_format: json
         headers: { Authorization: "Bearer {{ token }}" }
-        body: { jsonrpc: "2.0", method: usermacro.get, id: 1, params: { output: [hostmacroid, hostid, macro, value], templateids: "{{ plantillas.json.result | map(attribute='templateid') | list }}" } }
+        body: { jsonrpc: "2.0", method: usermacro.get, id: 1, params: { output: [hostmacroid, hostid, macro, value], hostids: "{{ plantillas.json.result | map(attribute='templateid') | list }}" } }
       register: macros
+      failed_when: "macros.json is not defined or 'error' in macros.json"
 
     - name: Ajustar macros de detección
       ansible.builtin.uri:
@@ -487,6 +526,9 @@
     # AppXSvc arranca y se detiene solo en Windows Core: no es una falla.
     # La macro vive en una plantilla anidada; se define en la plantilla
     # principal (ligada al host), que tiene prioridad.
+      register: api_r
+      failed_when: "api_r.json is not defined or 'error' in api_r.json"
+
     - name: Macro de servicios de Windows en todas las plantillas
       ansible.builtin.uri:
         url: "{{ api }}"
@@ -495,6 +537,7 @@
         headers: { Authorization: "Bearer {{ token }}" }
         body: { jsonrpc: "2.0", method: usermacro.get, id: 1, params: { output: [hostmacroid, hostid, value], templated: true, filter: { macro: "{$SERVICE.NAME.NOT_MATCHES}" } } }
       register: svc_macros
+      failed_when: "svc_macros.json is not defined or 'error' in svc_macros.json"
 
     - name: Excluir AppXSvc de la vigilancia de servicios de Windows
       ansible.builtin.uri:
@@ -512,6 +555,9 @@
       changed_when: true
 
     # ---------- Host "Servicios RAIZ": revisiones desde fuera ----------
+      register: api_r
+      failed_when: "api_r.json is not defined or 'error' in api_r.json"
+
     - name: Host de servicios
       ansible.builtin.uri:
         url: "{{ api }}"
@@ -520,6 +566,7 @@
         headers: { Authorization: "Bearer {{ token }}" }
         body: { jsonrpc: "2.0", method: host.get, id: 1, params: { output: [hostid], selectInterfaces: [interfaceid], filter: { host: [servicios-raiz] } } }
       register: hs
+      failed_when: "hs.json is not defined or 'error' in hs.json"
 
     - name: Crear host de servicios
       ansible.builtin.uri:
@@ -538,6 +585,8 @@
             interfaces: [{ type: 1, main: 1, useip: 1, ip: 127.0.0.1, dns: "", port: "10050" }]
       when: hs.json.result | length == 0
       changed_when: true
+      register: api_r
+      failed_when: "api_r.json is not defined or 'error' in api_r.json"
 
     - name: Releer host de servicios
       ansible.builtin.uri:
@@ -545,8 +594,9 @@
         method: POST
         body_format: json
         headers: { Authorization: "Bearer {{ token }}" }
-        body: { jsonrpc: "2.0", method: host.get, id: 1, params: { output: [hostid], selectInterfaces: [interfaceid], selectItems: [key_], selectTriggers: [description], selectHttpTests: [name], filter: { host: [servicios-raiz] } } }
+        body: { jsonrpc: "2.0", method: host.get, id: 1, params: { output: [hostid], selectInterfaces: [interfaceid], selectItems: [key_], selectTriggers: [description], filter: { host: [servicios-raiz] } } }
       register: hs
+      failed_when: "hs.json is not defined or 'error' in hs.json"
 
     - name: Datos del host de servicios
       ansible.builtin.set_fact:
@@ -554,7 +604,6 @@
         hs_if: "{{ hs.json.result[0].interfaces[0].interfaceid }}"
         hs_items: "{{ hs.json.result[0]['items'] | map(attribute='key_') | list }}"
         hs_triggers: "{{ hs.json.result[0].triggers | map(attribute='description') | list }}"
-        hs_web: "{{ hs.json.result[0].httpTests | map(attribute='name') | list }}"
 
     - name: Quitar revisiones que ya no están en checks_tcp
       ansible.builtin.uri:
@@ -564,6 +613,7 @@
         headers: { Authorization: "Bearer {{ token }}" }
         body: { jsonrpc: "2.0", method: item.get, id: 1, params: { output: [itemid, key_], hostids: ["{{ hs_id }}"], search: { key_: net.tcp.service }, startSearch: true } }
       register: hs_tcp
+      failed_when: "hs_tcp.json is not defined or 'error' in hs_tcp.json"
 
     - name: Borrar revisiones obsoletas (sus alertas se borran con ellas)
       ansible.builtin.uri:
@@ -577,6 +627,7 @@
       when: obsoletos | length > 0
       register: borrados
       changed_when: true
+      failed_when: "borrados.json is not defined or 'error' in borrados.json"
 
     - name: Releer alertas tras la limpieza
       ansible.builtin.uri:
@@ -587,6 +638,7 @@
         body: { jsonrpc: "2.0", method: host.get, id: 1, params: { output: [hostid], selectItems: [key_], selectTriggers: [description], filter: { host: [servicios-raiz] } } }
       register: hs2
       when: borrados is changed
+      failed_when: "hs2.json is not defined or 'error' in hs2.json"
 
     - name: Actualizar la lista de revisiones y alertas
       ansible.builtin.set_fact:
@@ -604,6 +656,8 @@
       loop: "{{ checks_tcp }}"
       when: item.key not in hs_items
       changed_when: true
+      register: api_r
+      failed_when: "api_r.json is not defined or 'error' in api_r.json"
 
     - name: Alertas de servicio caído (1 min sin responder)
       ansible.builtin.uri:
@@ -615,6 +669,22 @@
       loop: "{{ checks_tcp }}"
       when: "('Servicio caído: ' ~ item.nombre) not in hs_triggers"
       changed_when: true
+      register: api_r
+      failed_when: "api_r.json is not defined or 'error' in api_r.json"
+
+    - name: Pruebas web existentes
+      ansible.builtin.uri:
+        url: "{{ api }}"
+        method: POST
+        body_format: json
+        headers: { Authorization: "Bearer {{ token }}" }
+        body: { jsonrpc: "2.0", method: httptest.get, id: 1, params: { output: [name], hostids: ["{{ hs_id }}"] } }
+      register: hs_httptests
+      failed_when: "hs_httptests.json is not defined or 'error' in hs_httptests.json"
+
+    - name: Nombres de las pruebas web
+      ansible.builtin.set_fact:
+        hs_web: "{{ hs_httptests.json.result | map(attribute='name') | list }}"
 
     - name: Pruebas web (Keycloak y portal, cada 30 s)
       ansible.builtin.uri:
@@ -636,6 +706,8 @@
       loop: "{{ checks_web }}"
       when: item.nombre not in hs_web
       changed_when: true
+      register: api_r
+      failed_when: "api_r.json is not defined or 'error' in api_r.json"
 
     - name: Alertas de servicio web caído
       ansible.builtin.uri:
@@ -647,3 +719,6 @@
       loop: "{{ checks_web }}"
       when: "('Servicio caído: ' ~ item.nombre ~ ' (web)') not in hs_triggers"
       changed_when: true
+      register: api_r
+      failed_when: "api_r.json is not defined or 'error' in api_r.json"
+
