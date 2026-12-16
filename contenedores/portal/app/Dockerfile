@@ -6,4 +6,4 @@ COPY app.py .
 RUN useradd -r -u 10001 portal
 USER portal
 EXPOSE 8000
-CMD ["gunicorn", "-w", "3", "-b", "0.0.0.0:8000", "--access-logfile", "-", "app:app"]
+CMD ["gunicorn", "--preload", "-w", "3", "-b", "0.0.0.0:8000", "--access-logfile", "-", "app:app"]
