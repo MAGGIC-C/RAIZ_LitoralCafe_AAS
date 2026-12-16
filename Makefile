@@ -19,6 +19,11 @@ BACKEND_KEY ?= raiz.tfstate
 # Backend local por defecto si no se define uno remoto
 BACKEND_OPTS ?=
 
+# Azure: AZURE=0 omite crear recursos en la nube (trabajo solo on-premise)
+AZURE ?= 1
+# El ID de suscripción sale de 'az login' (no se guarda en el repo)
+export ARM_SUBSCRIPTION_ID ?= $(shell az account show --query id -o tsv 2>/dev/null)
+
 # Archivo de contraseña del vault (fuera del repo)
 VAULT_PASS_FILE ?= $(HOME)/.vault-pass
 
@@ -60,8 +65,10 @@ plan: ## Muestra el plan de OpenTofu (no crea nada)
 apply: ## Crea toda la infraestructura (VM on-premise + Azure + Ansible)
 	@echo "==> Aprovisionando libvirt (VM on-premise)..."
 	cd $(LIBVIRT_DIR) && tofu apply -auto-approve
-	@echo "==> Aprovisionando Azure..."
-	cd $(AZURE_DIR) && tofu apply -auto-approve
+	@if [ "$(AZURE)" = "1" ]; then \
+		echo "==> Aprovisionando Azure..."; \
+		cd $(AZURE_DIR) && tofu apply -auto-approve; \
+	else echo "==> Azure omitido (AZURE=0)"; fi
 	@echo "==> Configurando con Ansible..."
 	ansible-playbook -i $(ANSIBLE_DIR)/inventories/hosts.ini $(ANSIBLE_DIR)/playbooks/site.yml $(ANSIBLE_VAULT_OPTS)
 
@@ -70,7 +77,9 @@ destroy: ## Destruye toda la infraestructura (pide confirmación; FORCE=1 la omi
 		read -p "Esto DESTRUIRÁ toda la infraestructura. ¿Continuar? [s/N] " ans; \
 		[ "$$ans" = "s" ] || [ "$$ans" = "S" ] || { echo "Cancelado."; exit 1; }; \
 	fi
-	cd $(AZURE_DIR) && tofu destroy -auto-approve
+	@if [ -f $(AZURE_DIR)/terraform.tfstate ]; then \
+		cd $(AZURE_DIR) && tofu destroy -auto-approve; \
+	else echo "==> Sin estado de Azure: nada que destruir"; fi
 	cd $(LIBVIRT_DIR) && tofu destroy -auto-approve
 
 check: ## Verifica estado sin aplicar cambios
