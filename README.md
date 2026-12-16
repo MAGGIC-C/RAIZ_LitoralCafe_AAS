@@ -100,3 +100,7 @@ RAIZ_LitoralCafe_AAS/
 ├── Makefile
 └── README.md
 ```
+
+
+Link de drive para descargar lo necesario previo a la instalacion de windows 
+https://drive.google.com/drive/folders/1IlF5KMPSiZ4QncfRgXhbXrSn0iFwJCp3?usp=drive_link
