@@ -26,7 +26,7 @@ VAULT_PASS_FILE ?= $(HOME)/.vault-pass
 # si no, se pide la contraseña interactivamente.
 ANSIBLE_VAULT_OPTS ?= $(shell test -f $(VAULT_PASS_FILE) && echo "--vault-password-file $(VAULT_PASS_FILE)" || echo "--ask-vault-pass")
 
-.PHONY: help prepare init plan apply destroy validate check fmt ansible-deps ansible-ping clean
+.PHONY: help prepare init plan apply destroy validate check fmt ansible-ping clean
 
 help: ## Muestra esta ayuda
 	@echo "Proyecto RAÍZ — objetivos disponibles:"

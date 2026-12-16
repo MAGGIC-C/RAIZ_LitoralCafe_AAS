@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Bloquea commits con secretos (condición de aprobación del proyecto RAÍZ)
+set -e
+
+# 1) Todo vault.yml en el commit debe estar cifrado
+for f in $(git diff --cached --name-only | grep -E '(^|/)vault\.yml$' || true); do
+  if ! git show ":$f" | head -1 | grep -q '^\$ANSIBLE_VAULT;'; then
+    echo "BLOQUEADO: $f NO está cifrado con ansible-vault." >&2
+    exit 1
+  fi
+done
+
+# 2) Escaneo de secretos si gitleaks está instalado
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks protect --staged --redact --no-banner || {
+    echo "BLOQUEADO: gitleaks encontró un posible secreto." >&2
+    exit 1
+  }
+else
+  echo "AVISO: gitleaks no está instalado; solo se verificó el vault." >&2
+fi

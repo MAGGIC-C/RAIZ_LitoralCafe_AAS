@@ -1,4 +1,4 @@
-# AAS_LitoralCafe_Systems
+# RAÍZ como Código — Litoral Café (AAS)
 
 Infraestructura de cómputo de la empresa ficticia "Litoral Café" — Proyecto RAÍZ.
 
