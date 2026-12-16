@@ -1,0 +1,70 @@
+# Integración continua (reto avanzado 10): valida el código de infraestructura
+# y busca secretos en TODO el historial en cada push y pull request.
+name: validar
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  secretos:
+    name: Secretos en el historial (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  opentofu:
+    name: OpenTofu (fmt + validate)
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        dir: [aprovisionamiento/libvirt, aprovisionamiento/azure]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: opentofu/setup-opentofu@v1
+      - name: Formato
+        run: tofu -chdir=${{ matrix.dir }} fmt -check -recursive
+      - name: Validación (sin backend ni credenciales)
+        run: |
+          tofu -chdir=${{ matrix.dir }} init -backend=false -input=false
+          tofu -chdir=${{ matrix.dir }} validate
+
+  ansible:
+    name: Ansible (sintaxis)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar Ansible y colecciones
+        run: |
+          pip install ansible-core
+          ansible-galaxy collection install -r configuracion/requirements.yml
+      - name: Revisión de sintaxis de todos los playbooks
+        run: |
+          for p in configuracion/playbooks/*.yml; do
+            ansible-playbook -i configuracion/inventories/hosts.ini "$p" --syntax-check
+          done
+
+  contenedores:
+    name: Docker Compose (config)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validar cada compose
+        run: |
+          for d in contenedores/*/; do
+            [ -f "$d/docker-compose.yml" ] || continue
+            echo "== $d"
+            # Variables secretas con valores de prueba: solo se valida la estructura
+            touch "$d/ca-idp.crt" "$d/Caddyfile"
+            PORTAL_DB_PASSWORD=x PORTAL_SECRET_KEY=x OIDC_CLIENT_SECRET=x PORTAL_FQDN=x \
+            KC_DB_PASSWORD=x KC_ADMIN_PASSWORD=x ZBX_DB_PASSWORD=x \
+              docker compose -f "$d/docker-compose.yml" config -q
+          done
