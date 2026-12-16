@@ -154,6 +154,22 @@ else
   hecho "Imagen verificada e instalada en $DEST"
 fi
 
+# --- 5b. Imagen base de Windows y ISO -------------------------------------
+WIN_BASE="$POOL_DIR/windows-server-2025-base.qcow2"
+WIN_ISO="$POOL_DIR/WindowsServer2025.iso"
+
+if $SUDO test -f "$WIN_BASE"; then
+  ok "Imagen base de Windows presente: $WIN_BASE"
+else
+  falta "Falta la imagen base de Windows: $WIN_BASE (cópiala desde el equipo del proyecto o instálala desde el ISO)"
+fi
+
+if $SUDO test -f "$WIN_ISO"; then
+  ok "ISO de Windows presente: $WIN_ISO"
+else
+  aviso "Falta el ISO de Windows en $WIN_ISO (descárgalo de Microsoft Evaluation Center si necesitas reinstalar)"
+fi
+
 # --- 6. AppArmor: permitir a QEMU usar el pool ---------------------------
 LINEA_AA="$POOL_DIR/** rwk,"
 if $SUDO grep -qxF "$LINEA_AA" "$APPARMOR_OVERRIDE" 2>/dev/null; then
