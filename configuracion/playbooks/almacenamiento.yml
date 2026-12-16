@@ -25,11 +25,26 @@
       changed_when: false
       failed_when: false
 
-    - name: Crear RAID1
+    # Si la VM se recreó (simulacro), los discos conservan el RAID y sus datos:
+    # se re-ensambla como md0 en lugar de crearlo de nuevo.
+    - name: ¿Los discos ya traen un RAID?
+      ansible.builtin.command: mdadm --examine {{ raid_discos[0] }}
+      register: raid_previo
+      changed_when: false
+      failed_when: false
+      when: raid_detalle.rc != 0
+
+    - name: Re-ensamblar el arreglo existente (conserva los datos)
+      ansible.builtin.shell: |
+        mdadm --stop --scan || true
+        mdadm --assemble {{ raid_dev }} {{ raid_discos | join(' ') }} --run
+      when: raid_detalle.rc != 0 and raid_previo.rc == 0
+
+    - name: Crear RAID1 (discos vacíos)
       ansible.builtin.command: >
         mdadm --create {{ raid_dev }} --level=1 --raid-devices=2
         {{ raid_discos | join(' ') }} --run --metadata=1.2
-      when: raid_detalle.rc != 0
+      when: raid_detalle.rc != 0 and raid_previo.rc != 0
 
     - name: Guardar la configuración del arreglo
       ansible.builtin.shell: |
