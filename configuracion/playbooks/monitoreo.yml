@@ -702,7 +702,7 @@
             delay: 30s
             verify_peer: 0
             verify_host: 0
-            steps: [{ name: "GET {{ item.nombre }}", no: 1, url: "{{ item.url }}", status_codes: "200" }]
+            steps: [{ name: "GET {{ item.nombre }}", "no": 1, url: "{{ item.url }}", status_codes: "200" }]
       loop: "{{ checks_web }}"
       when: item.nombre not in hs_web
       changed_when: true
@@ -721,4 +721,3 @@
       changed_when: true
       register: api_r
       failed_when: "api_r.json is not defined or 'error' in api_r.json"
-
