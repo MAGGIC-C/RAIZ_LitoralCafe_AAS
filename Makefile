@@ -37,7 +37,7 @@ VAULT_PASS_FILE ?= $(HOME)/.vault-pass
 # si no, se pide la contraseña interactivamente.
 ANSIBLE_VAULT_OPTS ?= $(shell test -f $(VAULT_PASS_FILE) && echo "--vault-password-file $(VAULT_PASS_FILE)" || echo "--ask-vault-pass")
 
-.PHONY: help all prepare init plan apply destroy validate check fmt ansible-ping clean respaldo-portal restaurar-portal
+.PHONY: help all prepare init plan apply destroy validate check fmt ansible-ping clean respaldo-portal restaurar-portal respaldos-blob
 
 help: ## Muestra esta ayuda
 	@echo "Proyecto RAÍZ — objetivos disponibles:"
@@ -88,7 +88,12 @@ apply: ## Crea toda la infraestructura (VM on-premise + Azure + Ansible)
 	fi
 
 respaldo-portal: ## Ejecuta un respaldo del portal ahora (NAS + Blob)
-	ansible -i $(ANSIBLE_DIR)/inventories/hosts.ini nube -b -m ansible.builtin.command -a /usr/local/bin/portal-backup.sh
+	ansible -i $(ANSIBLE_DIR)/inventories/hosts.ini nube -b -m ansible.builtin.command -a /usr/local/bin/portal-backup.sh $(ANSIBLE_VAULT_OPTS)
+
+respaldos-blob: ## Lista los respaldos del portal en Azure Blob
+	az storage blob list --auth-mode key -c respaldos -o table \
+		--account-name $$(tofu -chdir=$(AZURE_DIR) output -raw cuenta_respaldos) \
+		--query "[].{archivo:name, bytes:properties.contentLength, fecha:properties.lastModified}"
 
 restaurar-portal: ## Restaura la base del portal desde el NAS (ARCHIVO=... opcional)
 	ansible-playbook -i $(ANSIBLE_DIR)/inventories/hosts.ini $(ANSIBLE_DIR)/playbooks/restaurar-portal.yml $(ANSIBLE_VAULT_OPTS)
