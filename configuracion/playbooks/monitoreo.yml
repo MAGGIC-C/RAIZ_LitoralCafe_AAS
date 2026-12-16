@@ -68,7 +68,7 @@
   hosts: windows
   gather_facts: false
   vars:
-    zbx_version: "7.0.6"
+    zbx_version: "7.0.32"
   tasks:
     - name: Instalar el agente (MSI oficial)
       ansible.windows.win_package:
