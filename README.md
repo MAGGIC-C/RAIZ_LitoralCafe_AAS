@@ -1,42 +1,95 @@
 # AAS_LitoralCafe_Systems
-Infraestructura de computo de la empresa ficticia "Litoral Cafe"
 
+Infraestructura de cómputo de la empresa ficticia "Litoral Café" — Proyecto RAÍZ.
+
+Repositorio de infraestructura como código con OpenTofu + Ansible + libvirt/KVM.
+Crea las 4 VM de las sedes (3 Debian 13 + 1 Windows Server 2025 Core), configura
+red única `raiz-lan`, WinRM, SSH, Active Directory (`ad.litoralcafe.mx`, NetBIOS
+`LITORAL`) y deja la base para agregar Azure, contenedores y WireGuard.
+
+---
 
 ## Requisitos para reproducir en otra máquina
 
-1. Host Debian 13 con KVM/libvirt (o VM con virtualización anidada).
-2. Ejecutar `make prepare` (instala paquetes, Ansible, libvirt, imagen Debian, AppArmor, llave SSH).
-3. OpenTofu instalado (no se instala automáticamente; ver https://opentofu.org/docs/intro/install/).
-4. Imagen base de Windows en `/var/lib/libvirt/images/windows-server-2025-base.qcow2`
-   (se entrega con el proyecto o se reconstruye desde el ISO).
-5. ISO de Windows en `/var/lib/libvirt/images/WindowsServer2025.iso`
-   (Microsoft Evaluation Center, 180 días).
-6. Contraseña del vault entregada por canal seguro; guardarla en `~/.vault-pass`
-   o ejecutar con `--ask-vault-pass`.
-7. `make init && make apply`.
-8. Para destruir: `make destroy FORCE=1`.
+1. **Host Debian 13** con KVM/libvirt (o VM con virtualización anidada).
+2. **Conexión a Internet** para descargar paquetes, Ansible, imagen Debian e instalar OpenTofu.
+3. Ejecutar **`make prepare`**:
+   - Instala paquetes base, Ansible, KVM/libvirt, grupos, pool `default`.
+   - Descarga y verifica la imagen base de Debian 13.
+   - Aplica el override de AppArmor.
+   - Crea la llave SSH `~/.ssh/raiz_lab` y el bloque SSH `Host 10.10.*`.
+   - Si OpenTofu no está, lo instala en `/usr/local/bin/tofu`.
+4. **Archivos que NO están en Git** (se entregan con el proyecto o se obtienen aparte):
+   - `/var/lib/libvirt/images/windows-server-2025-base.qcow2`
+     (instalación limpia de Windows Server 2025 Core con IP, WinRM y SSH; sin AD).
+   - `/var/lib/libvirt/images/WindowsServer2025.iso`
+     (Microsoft Evaluation Center, evaluación de 180 días).
+5. **Contraseña del vault** (Ansible Vault) entregada por canal seguro.
+   - Guardarla en `~/.vault-pass`, o
+   - ejecutar `make apply` y escribirla cuando la pida (`--ask-vault-pass`).
+6. **`make init && make apply`**.
+7. Para destruir todo: **`make destroy FORCE=1`**.
 
-Nota: `make apply` tarda ~10–20 min porque `ad.yml` promueve el dominio
-`ad.litoralcafe.mx` desde cero.
+> **Nota:** `make apply` tarda ~10–20 min porque `ad.yml` promueve el dominio
+> `ad.litoralcafe.mx` desde cero. Una segunda corrida de `site.yml` debe dar
+> `changed=0` (idempotencia).
 
-# Inicializar (con backend local por defecto)
+---
+
+## Comandos principales
+
+```bash
+# Preparar el anfitrión (idempotente)
+make prepare
+
+# Verificar sin cambiar nada
+bash scripts/preparar-anfitrion.sh --verificar
+
+# Inicializar OpenTofu (backend local por defecto)
 make init
 
 # Inicializar con backend remoto en Azure (ADR-012)
 make init BACKEND_OPTS='-backend-config="resource_group_name=..." -backend-config="storage_account_name=..." -backend-config="container_name=tfstate" -backend-config="key=raiz.tfstate"'
 
-# Ver plan
+# Ver plan (no crea nada)
 make plan
 
-# Crear todo
+# Crear toda la infraestructura on-premise + configurar con Ansible
 make apply
 
-# Validar
+# Solo libvirt (si separas por bloques más adelante)
+# make apply-libvirt
+
+# Validar sintaxis de OpenTofu/Ansible/Compose
 make validate
 
-# Destruir todo
+# Probar conectividad Ansible
+make ansible-ping
+
+# Destruir toda la infraestructura (pide confirmación; FORCE=1 la omite)
 make destroy
+make destroy FORCE=1
 
-
-Nota importante
-El make apply ejecuta primero libvirt y luego Azure. Si alguna VM on-premise necesita WireGuard hacia Azure antes de que Azure exista, puede fallar. Cuando lleguemos a WireGuard, ajustaremos el orden o separaremos apply-libvirt y apply-azure.
+## Estructura del Repositorio por si te pierdes
+RAIZ_LitoralCafe_AAS/
+├── aprovisionamiento/
+│   ├── libvirt/          # OpenTofu: red raiz-lan, 3 VM Debian, Windows
+│   └── azure/            # OpenTofu: nube (pendiente)
+├── configuracion/
+│   ├── inventories/
+│   │   ├── hosts.ini
+│   │   └── group_vars/
+│   │       ├── all/vault.yml   # Ansible Vault (cifrado)
+│   │       └── windows.yml     # WinRM, puerto 5985, etc.
+│   └── playbooks/
+│       ├── site.yml      # Debian + import_playbook ad.yml
+│       ├── ad.yml        # AD DS y dominio ad.litoralcafe.mx
+│       ├── docker.yml    # pendiente
+│       └── wireguard.yml # pendiente
+├── contenedores/         # docker-compose (pendiente)
+├── docs/                 # ADR, diagramas (pendiente de poblar)
+├── pruebas/              # pruebas de carga (pendiente)
+├── scripts/
+│   └── preparar-anfitrion.sh
+├── Makefile
+└── README.md

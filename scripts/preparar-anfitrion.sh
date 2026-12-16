@@ -77,8 +77,24 @@ fi
 
 if command -v tofu >/dev/null 2>&1; then
   ok "OpenTofu: $(tofu version | head -n1)"
+elif [ "$SOLO_VERIFICAR" -eq 1 ]; then
+  falta "OpenTofu no está instalado"
 else
-  falta "OpenTofu no está instalado. Instálalo desde https://opentofu.org/docs/intro/install/ (no se instala automáticamente)"
+  TOFU_VER="${TOFU_VER:-1.13.11}"
+  TMP="$(mktemp -d)"
+  echo "Instalando OpenTofu ${TOFU_VER}..."
+  if command -v curl >/dev/null 2>&1 && command -v gpg >/dev/null 2>&1; then
+    curl -fsSL "https://get.opentofu.org/opentofu.gpg" -o "$TMP/opentofu.gpg"
+    curl -fsSL "https://get.opentofu.org/opentofu-repo.gpg" -o "$TMP/opentofu-repo.gpg"
+    curl -fsSL "https://github.com/opentofu/opentofu/releases/download/v${TOFU_VER}/tofu_${TOFU_VER}_linux_amd64.tar.gz" -o "$TMP/tofu.tar.gz"
+    curl -fsSL "https://github.com/opentofu/opentofu/releases/download/v${TOFU_VER}/tofu_${TOFU_VER}_SHA256SUMS" -o "$TMP/SHA256SUMS"
+    ( cd "$TMP" && sha256sum -c --ignore-missing SHA256SUMS )
+    tar -xzf "$TMP/tofu.tar.gz" -C "$TMP"
+    $SUDO install -m 0755 "$TMP/tofu" /usr/local/bin/tofu
+    hecho "OpenTofu ${TOFU_VER} instalado en /usr/local/bin/tofu"
+  else
+    falta "No se puede instalar OpenTofu: faltan curl o gpg"
+  fi
 fi
 
 # --- 3. KVM y grupos -----------------------------------------------------
@@ -161,7 +177,7 @@ WIN_ISO="$POOL_DIR/WindowsServer2025.iso"
 if $SUDO test -f "$WIN_BASE"; then
   ok "Imagen base de Windows presente: $WIN_BASE"
 else
-  falta "Falta la imagen base de Windows: $WIN_BASE (cópiala desde el equipo del proyecto o instálala desde el ISO)"
+  falta "Falta la imagen base de Windows: $WIN_BASE (se entrega con el proyecto; ver README)"
 fi
 
 if $SUDO test -f "$WIN_ISO"; then
