@@ -117,7 +117,7 @@
   vars:
     api: http://127.0.0.1:8080/api_jsonrpc.php
     grupo: Sedes RAIZ
-    portal_url: https://raiz-litoralcafe.westus2.cloudapp.azure.com
+    portal_url: https://raiz-litoralcafe.westus3.cloudapp.azure.com
     # Detección rápida de agentes caídos para el simulacro (por defecto 30m)
     ajustes_plantillas:
       - { plantilla: "Linux by Zabbix agent active", macro: "{$AGENT.NODATA_TIMEOUT}", valor: "2m" }

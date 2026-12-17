@@ -28,7 +28,7 @@ red única `raiz-lan`, WinRM, SSH, Active Directory (`ad.litoralcafe.mx`, NetBIO
 5. **Contraseña del vault** (Ansible Vault) entregada por canal seguro.
    - Guardarla en `~/.vault-pass`, o
    - ejecutar `make apply` y escribirla cuando la pida (`--ask-vault-pass`).
-6. **Azure** (solo para la parte de nube): `az login` con la cuenta educativa; la región es `westus2`.
+6. **Azure** (solo para la parte de nube): `az login` con la cuenta educativa; la región es `westus3`.
    Sin Azure, usa `make apply AZURE=0` y solo se crea el laboratorio local.
 7. **`make all`**.
 8. Para destruir todo: **`make destroy FORCE=1`**.
@@ -78,7 +78,7 @@ make destroy FORCE=1
 RAIZ_LitoralCafe_AAS/
 ├── aprovisionamiento/
 │   ├── libvirt/          # OpenTofu: red raiz-lan, 3 VM Debian, Windows
-│   └── azure/            # OpenTofu: VM nube-app01 (westus2)
+│   └── azure/            # OpenTofu: VM nube-app01 (westus3)
 ├── configuracion/
 │   ├── inventories/
 │   │   ├── hosts.ini

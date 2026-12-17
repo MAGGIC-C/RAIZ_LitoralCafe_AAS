@@ -84,6 +84,7 @@
       ansible.builtin.command: docker compose restart mailserver
       args:
         chdir: "{{ destino }}"
+      changed_when: true
       when: dkim_nueva is changed
 
     - name: Leer el registro DKIM público

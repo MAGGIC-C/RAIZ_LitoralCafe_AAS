@@ -7,4 +7,4 @@ cuenta_respaldos: "{{ lookup('pipe', tofu_azure ~ ' cuenta_respaldos') }}"
 ansible_user: debian
 ansible_ssh_private_key_file: ~/.ssh/raiz_lab
 ansible_python_interpreter: /usr/bin/python3
-ansible_ssh_common_args: -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
+ansible_ssh_common_args: -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ServerAliveInterval=30 -o ServerAliveCountMax=6

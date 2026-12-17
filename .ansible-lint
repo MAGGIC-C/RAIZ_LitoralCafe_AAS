@@ -1,0 +1,8 @@
+---
+# Configuración de ansible-lint para `make validate`.
+skip_list:
+  # Cuerpos JSON de la API de Zabbix y comandos largos: partirlos los hace menos legibles.
+  - yaml[line-length]
+  # Las tareas condicionadas a "is changed" son flujo intencional (deben correr en ese
+  # punto del play, no al final como un handler).
+  - no-handler

@@ -52,7 +52,7 @@ else
 fi
 
 # --- 2. Paquetes ---------------------------------------------------------
-PAQUETES=(qemu-system-x86 libvirt-daemon-system libvirt-clients make git curl openssh-client ovmf gnupg python3-winrm)
+PAQUETES=(qemu-system-x86 libvirt-daemon-system libvirt-clients make git curl openssh-client ovmf gnupg python3-winrm ansible-lint)
 faltan=()
 for p in "${PAQUETES[@]}"; do
   dpkg -s "$p" >/dev/null 2>&1 || faltan+=("$p")
@@ -157,8 +157,17 @@ fi
 
 # --- 5. Imagen base de Debian 13 -----------------------------------------
 DEST="$POOL_DIR/$IMAGEN_NOMBRE"
+# OpenTofu (provider libvirt) abre la imagen con el usuario del operador para
+# subirla al pool, así que debe ser legible por todos (es una imagen pública).
 if $SUDO test -f "$DEST" && [ "$FORZAR_IMAGEN" -eq 0 ]; then
-  ok "Imagen base presente: $DEST"
+  if [ -r "$DEST" ]; then
+    ok "Imagen base presente: $DEST"
+  elif [ "$SOLO_VERIFICAR" -eq 1 ]; then
+    falta "Imagen base presente pero tu usuario no puede leerla: $DEST"
+  else
+    $SUDO chmod 0644 "$DEST"
+    hecho "Permisos de la imagen base corregidos (0644): $DEST"
+  fi
 elif [ "$SOLO_VERIFICAR" -eq 1 ]; then
   falta "Falta la imagen base: $DEST"
 else
@@ -166,7 +175,7 @@ else
   curl -fL --silent --show-error -o "$TMP/SHA512SUMS" "$IMAGEN_URL_BASE/SHA512SUMS"
   curl -fL --show-error -o "$TMP/$IMAGEN_NOMBRE" "$IMAGEN_URL_BASE/$IMAGEN_NOMBRE"
   ( cd "$TMP" && sha512sum -c --ignore-missing SHA512SUMS )
-  $SUDO install -o root -g libvirt-qemu -m 0640 "$TMP/$IMAGEN_NOMBRE" "$DEST"
+  $SUDO install -o root -g libvirt-qemu -m 0644 "$TMP/$IMAGEN_NOMBRE" "$DEST"
   hecho "Imagen verificada e instalada en $DEST"
 fi
 
@@ -177,7 +186,10 @@ WIN_ISO="$POOL_DIR/WindowsServer2025.iso"
 if $SUDO test -f "$WIN_BASE"; then
   ok "Imagen base de Windows presente: $WIN_BASE"
 else
-  falta "Falta la imagen base de Windows: $WIN_BASE (se entrega con el proyecto; ver README)"
+  # No se puede descargar automáticamente (Drive pide navegador): se copia a mano.
+  # En --verificar cuenta como pendiente; en la preparación solo avisa para no abortar 'make prepare'.
+  MSG_WIN="Falta la imagen base de Windows: $WIN_BASE (descárgala de https://drive.google.com/drive/folders/1IlF5KMPSiZ4QncfRgXhbXrSn0iFwJCp3 y cópiala con: sudo install -o root -g libvirt-qemu -m 0640 <archivo> $WIN_BASE). 'make apply' la necesita"
+  if [ "$SOLO_VERIFICAR" -eq 1 ]; then falta "$MSG_WIN"; else aviso "$MSG_WIN"; fi
 fi
 
 if $SUDO test -f "$WIN_ISO"; then

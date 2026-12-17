@@ -39,7 +39,7 @@
           txt-record=raiz2026._domainkey.{{ dominio }},"{{ dkim | batch(250) | map('join') | join('","') }}"
       notify: Reiniciar dnsmasq
 
-    - name: dnsmasq activo
+    - name: Servicio dnsmasq activo
       ansible.builtin.systemd:
         name: dnsmasq
         enabled: true

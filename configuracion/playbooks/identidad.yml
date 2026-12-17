@@ -5,7 +5,7 @@
   vars:
     destino: /opt/raiz/identidad
     origen: "{{ playbook_dir }}/../../contenedores/identidad"
-    portal_fqdn: raiz-litoralcafe.westus2.cloudapp.azure.com
+    portal_fqdn: raiz-litoralcafe.westus3.cloudapp.azure.com
   tasks:
     - name: Directorio del servicio
       ansible.builtin.file:

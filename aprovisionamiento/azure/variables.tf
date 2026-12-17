@@ -1,13 +1,13 @@
 variable "region" {
-  description = "Región de Azure (la política de Azure for Students solo permite 5)."
+  description = "Región de Azure (Azure for Students solo permite: belgiumcentral, norwayeast, westus3, brazilsouth, chilecentral)."
   type        = string
-  default     = "westus2"
+  default     = "westus3"
 }
 
 variable "tamano_vm" {
-  description = "Tamaño de la VM. Sin zona de disponibilidad (restricción de la suscripción)."
+  description = "Tamaño de la VM. Sin zona de disponibilidad. En westus3, B2as_v2 y casi toda la serie B están restringidas para Azure for Students."
   type        = string
-  default     = "Standard_B2as_v2"
+  default     = "Standard_D2s_v4"
 }
 
 variable "llave_publica" {
@@ -17,7 +17,7 @@ variable "llave_publica" {
 }
 
 variable "dns_label" {
-  description = "Etiqueta DNS de la IP pública: <etiqueta>.westus2.cloudapp.azure.com. Debe ser única."
+  description = "Etiqueta DNS de la IP pública: <etiqueta>.westus3.cloudapp.azure.com. Debe ser única."
   type        = string
   default     = "raiz-litoralcafe"
 }
